@@ -1,9 +1,12 @@
 import { azureCredential, allowedSubscriptions } from './auth.js';
 import { normalize } from './model.js';
 import { Cache } from '../../core/cache/index.js';
+import { isPolicyReadPath } from './policy-scope.js';
 
 const ARM = 'https://management.azure.com';
 const GRAPH_PATH = '/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01';
+const ARM_LIST_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(Authorization\/(roleAssignments|roleAssignmentScheduleInstances|roleEligibilityScheduleInstances|policyDefinitions)|Advisor\/recommendations)\?/;
+const ARM_QUERY_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(CostManagement\/query|PolicyInsights\/policyStates\/latest\/queryResults)\?/;
 export class AzureReader {
   constructor({ credential, fetcher = fetch, subscriptions = process.env.AZURE_SUBSCRIPTIONS || '', delay = ms => new Promise(r => setTimeout(r, ms)), cache = new Cache(), maxPages = 100, maxResources = 50000 } = {}) {
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || !Number.isSafeInteger(maxResources) || maxResources < 1 || maxResources > 50000) throw new Error('Invalid Azure collection bounds');
@@ -12,7 +15,9 @@ export class AzureReader {
   }
   async request(path, body) {
     // Only explicitly implemented read/query endpoints can reach ARM.
-    const permitted = path === GRAPH_PATH || /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(Authorization\/(roleAssignments|roleAssignmentScheduleInstances|roleEligibilityScheduleInstances|policyDefinitions)|CostManagement\/query|PolicyInsights\/policyStates\/latest\/queryResults|Advisor\/recommendations)\?/.test(path);
+    const permitted = body === undefined
+      ? ARM_LIST_PATH.test(path) || isPolicyReadPath(path)
+      : path === GRAPH_PATH || ARM_QUERY_PATH.test(path);
     if (!permitted) throw new Error('Azure endpoint is not a supported read operation');
     this.credential ??= azureCredential();
     const token = await (await this.credential).getToken('https://management.azure.com/.default');
@@ -96,12 +101,9 @@ export class AzureReader {
     if (!Object.hasOwn(endpoints, kind)) throw new Error('Unknown collector');
     const [endpoint, body] = endpoints[kind];
     const base = `/subscriptions/${id}/providers/${endpoint}`;
-    let path = base; const rows = []; const seen = new Set(); let columns;
-    do {
-      if (seen.has(path) || seen.size >= this.maxPages) throw new Error('Azure pagination exceeded its safe limit');
-      seen.add(path);
-      const result = await this.request(path, body);
-      if (result === null && kind === 'costs' && seen.size === 1) return { columns: [], rows: [], noData: true };
+    const rows = []; let columns;
+    for await (const result of this.armPages(base, body)) {
+      if (result === null && kind === 'costs' && !columns) return { columns: [], rows: [], noData: true };
       if (kind === 'costs') {
         if (!Array.isArray(result?.properties?.rows) || !Array.isArray(result.properties.columns)) throw new Error('Azure cost query returned an invalid page');
         if (columns && JSON.stringify(columns) !== JSON.stringify(result.properties.columns)) throw new Error('Azure cost columns changed during pagination');
@@ -112,13 +114,25 @@ export class AzureReader {
         for (const row of result.value) rows.push(row);
       }
       if (rows.length > 100000) throw new Error('Azure list exceeds 100,000 records; narrow the scope');
-      const next = result.nextLink || result['@odata.nextLink'] || result.properties?.nextLink;
+    }
+    return columns ? { columns, rows } : rows;
+  }
+  async *armPages(base, body) {
+    let path = base;
+    const seen = new Set();
+    do {
+      if (seen.has(path) || seen.size >= this.maxPages) throw new Error('Azure pagination exceeded its safe limit');
+      seen.add(path);
+      const result = await this.request(path, body);
+      const next = result?.nextLink || result?.['@odata.nextLink'] || result?.properties?.nextLink;
+      let continuation;
       if (next) {
         const url = new URL(next, ARM);
-        if (url.origin !== ARM || url.pathname !== base.split('?')[0]) throw new Error('Unexpected Azure pagination destination');
-        path = url.pathname + url.search;
-      } else path = undefined;
+        if (url.origin !== ARM || url.username || url.password || url.pathname !== base.split('?')[0]) throw new Error('Unexpected Azure pagination destination');
+        continuation = url.pathname + url.search;
+      }
+      yield result;
+      path = continuation;
     } while (path);
-    return columns ? { columns, rows } : rows;
   }
 }

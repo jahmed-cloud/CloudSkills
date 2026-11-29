@@ -1,6 +1,6 @@
 # MCP configuration and contracts
 
-Use `node src/server.js` for STDIO, or append `--transport http` for Streamable HTTP. `mcp/server/index.js` remains a compatible entry point. The server identifies itself as CloudSkills; all 22 original tool names are preserved. Azure is the only configured provider.
+Use `node src/server.js` for STDIO, or append `--transport http` for Streamable HTTP. `mcp/server/index.js` remains a compatible entry point. The server identifies itself as CloudSkills and preserves the original tool names. Azure is the only configured provider.
 
 ## Client configuration
 
@@ -31,6 +31,26 @@ Review tools summarize all checks and page failed/unknown evidence. `includePass
 `learn_organization_policy` accepts exactly one of `controls` or native `definitions`, maximum 2000 entries. `provider` selects native translation, defaulting to Azure. It is the only tool with `readOnlyHint: false` because it writes the configured local/database policy store; it never changes Azure. `search_organization_policy` accepts `query`, optional exact `resourceType` and `limit`. `compare_policy_baseline` evaluates stored normalized controls against a complete snapshot or server-side scope.
 
 Learning is deliberate ingestion, not model training or automatic tenant-wide policy discovery. Azure's evaluated compliance states are retrieved separately by `azure_policy_audit`. [Policy learning](POLICY-LEARNING.md) documents supported expressions, examples and limitations.
+
+## Azure Policy for a design
+
+`azure_policy_scope` takes an allowlisted `subscription` UUID and an optional `resourceGroup`. Its responses include the queried `scope`, collection timestamp and limitations.
+
+| `view` | Arguments and result |
+| --- | --- |
+| `assignments` (default) | `limit` (1–25, default 10) and `offset` return `items`, `total` and `nextOffset`. Rows include IDs, scope, inheritance, definition and version, parameters, enforcement mode, exclusions, overrides and selectors when available. |
+| `exemptions` | Same pagination. Rows include the assignment ID, initiative member IDs, selection rules and expiry when available. |
+| `definition` | Pass an `assignmentId` returned at the same scope. For an initiative, paginate `members` or supply the member's `referenceId` to fetch the member's rule. Definition reads can report `versionStatus: "unresolved"` when Azure does not supply enough detail to pin a version. |
+
+For example, list the assignments visible at an application's resource group:
+
+```json
+{"name":"azure_policy_scope","arguments":{"subscription":"00000000-0000-0000-0000-000000000001","resourceGroup":"rg-app-prod","view":"assignments"}}
+```
+
+The tool uses Azure Resource Manager's scoped read APIs. Results depend on Azure RBAC and cover the selected scope and visible inherited evidence. Child scopes require their own review. Treat collection failures, conditional applicability and unsupported definition semantics as evidence gaps. The tool does not make a deployment compliance decision or import policies into the local store. [Assignments at a resource group](https://learn.microsoft.com/en-us/rest/api/policy-authorization/policy-assignments/list-for-resource-group?view=rest-policy-authorization-2025-11-01) · [Exemptions at a resource group](https://learn.microsoft.com/en-us/rest/api/policy-authorization/policy-exemptions/list-for-resource-group?view=rest-policy-authorization-2023-04-01)
+
+An assignment can return `excludedAtScope: null` when deciding an exclusion requires management-group ancestry that the scoped read could not verify. Keep its applicability open in the policy review.
 
 ## Reports, diagrams and Terraform
 

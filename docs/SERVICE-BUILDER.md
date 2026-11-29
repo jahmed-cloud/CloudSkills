@@ -2,17 +2,26 @@
 
 ## Start from Windows with VS Code Copilot
 
-Double-click `Start-CloudBuild.cmd` in your local CloudSkills checkout and select the application folder. The launcher installs the complete skill under `.github/skills/cloud-build/` and starts a Copilot Agent chat with the infrastructure interview prompt. It requires Node.js and a recent VS Code with the `code` command available and Copilot set up. [VS Code chat command](https://code.visualstudio.com/docs/configure/command-line#_start-chat-from-the-command-line)
+Double-click `Start-CloudBuild.cmd` in your local CloudSkills checkout and select the application folder. Enter the Azure subscription UUIDs to allow. Leaving the field blank starts a fresh installation offline and preserves the allowlist on an existing installation. The launcher copies both complete skills into `.github/skills/`, registers CloudSkills in the application's `.mcp.json`, creates `.cloudskills/profile.json` if missing, and opens the design interview in Copilot Agent chat. Approve or enable the workspace MCP server if the client prompts. [VS Code chat command](https://code.visualstudio.com/docs/configure/command-line#_start-chat-from-the-command-line) · [Copilot workspace MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
 
-You can also run this from the CloudSkills checkout with a folder argument. Add `--install-only` to install without opening chat.
+Use Node.js 24, npm, and VS Code with Copilot and the `code` command available. On first run, npm installs dependencies from the lockfile when needed. A live Azure session still needs an authenticated identity in the environment running MCP, for example an existing `az login`. The installer takes the subscription allowlist and writes local runtime paths into `.mcp.json`. Keep machine-specific config and private profile values out of shared commits.
+
+You can also run the launcher from the CloudSkills checkout. Use `--client claude` to copy the skills into `.claude/skills/` and open Claude Code. Add `--install-only` to prepare the workspace without opening chat.
 
 ```powershell
 node scripts/start-cloud-build.js 'C:\src\my-application'
+node scripts/start-cloud-build.js --client claude --subscriptions '00000000-0000-0000-0000-000000000001' 'C:\src\my-application'
 ```
 
-Running the installer again is safe for an identical copy. If your project already contains a customized copy, review the reported folder before updating it. For manual use after installation, open the application in VS Code and run `/cloud-build` in Copilot Chat.
+You can rerun the launcher to add or change subscriptions in its existing server entry. It preserves existing profiles, other servers and customized skill files. For an older or customized skill copy, review or back up the folder before replacing it yourself, then rerun setup. Use `--subscriptions=` to clear an installer-managed allowlist. To reopen the interview later, run `/cloudskills` or ask the agent to use the `cloudskills` skill by name.
 
-The launcher starts the design and code generation workflow. Azure access, imported policy, and native Terraform templates are available when you connect [CloudSkills MCP](CLIENTS.md) separately. Azure deployment can be requested after the generated infrastructure has been reviewed.
+## Personalize the interview
+
+Fill in [the project profile](../examples/cloudskills-profile.json) with your development and production targets, preferred naming and tags, budget, approved Terraform module sources, and shared Azure resources with their owners. The launcher records a default subscription in a new profile when you enter one UUID. Use project-relative module paths or vetted versioned sources. The session reads this file and the repository before asking about the environment, runtime, port or infrastructure conventions. Explicit choices take precedence over preferences. Verified policy and approved mandatory organization controls constrain the design.
+
+> Use the cloudskills skill to design a private customer API for production in this repository. Reuse approved shared resources and generate Terraform HCL. Ask me only about unresolved decisions.
+
+Use the saved run directory to resume. CloudSkills reviews the existing decisions and tells you which inputs or policy evidence still need attention. [Project profile field guide](../.agents/skills/cloudskills/references/project-profile.md)
 
 ## Call the skill from your application workspace
 
@@ -37,9 +46,11 @@ Once the design is ready, generate Terraform in infra/ and validate it locally.
 
 The interview can start from your files without Azure access. Connect the CloudSkills MCP server for Azure evidence, stored organization controls, and built-in Terraform templates. Configure the connection in the application workspace or at the client level. Point it to `src/server.js` in your CloudSkills checkout and use an absolute `POLICY_DATABASE` path to reuse the intended policy store. [MCP setup by client](CLIENTS.md)
 
-## Read the current Azure Policy results
+## Read Azure Policy for a design
 
-Authenticate in the same environment that runs the MCP server. For a local session using Azure CLI, run `az login` if needed and use the subscription UUID in `AZURE_SUBSCRIPTIONS`. An IDE-launched server needs that value in its own MCP configuration or inherited environment. The Azure identity must have permission to query Policy Insights at that scope. Set the allowlist explicitly even when the identity can see other subscriptions. [Azure credential chain](https://learn.microsoft.com/en-us/azure/developer/javascript/sdk/authentication/credential-chains)
+Authenticate in the same environment that runs the MCP server. For a local session using Azure CLI, run `az login` if needed. The subscription UUID must be in the server's `AZURE_SUBSCRIPTIONS` allowlist. Assignments, definitions, initiatives, exemptions and existing Policy Insights results depend on the identity's read permissions. [Azure credential chain](https://learn.microsoft.com/en-us/azure/developer/javascript/sdk/authentication/credential-chains)
+
+`azure_policy_scope` collects read-only policy evidence for a subscription or resource group. It includes visible inherited assignments, assignment parameters, enforcement settings, exclusions and exemptions. The interview reads relevant definitions and initiative members and records the policy evidence behind each constraint. Use the target resource group for a new workload whenever possible, since subscription-level results omit child scopes. A read failure or ambiguous rule stays open in the decision record. [MCP policy contract](MCP.md#azure-policy-for-a-design)
 
 ```text
 Use cloud-build and call azure_policy_audit for subscription <UUID>.
@@ -48,9 +59,9 @@ and policy assignment IDs where available. Search our imported controls for
 requirements relevant to the proposed design. Record coverage gaps in the doc.
 ```
 
-`azure_policy_audit` queries the subscription's `Microsoft.PolicyInsights/policyStates/latest/queryResults` endpoint and follows Azure continuation links. It counts the returned evaluation records and returns pages of noncompliant and other non-`Compliant` states. These are the **latest evaluations available from Azure**, which can lag configuration changes. Follow the tool's `nextOffset` for additional evidence. Full assignment applicability, initiative parameters, exemptions and what a future deployment would do require additional evidence. [Azure Policy compliance data](https://learn.microsoft.com/en-us/azure/governance/policy/how-to/get-compliance-data)
+`azure_policy_audit` reads evaluation records for existing resources. Those results can lag configuration changes. Follow the tool's `nextOffset` for additional evidence. A proposed deployment still needs plan and policy review. [Azure Policy compliance data](https://learn.microsoft.com/en-us/azure/governance/policy/how-to/get-compliance-data)
 
-Imported organization controls are a separate source. Use `search_organization_policy` to retrieve them and `compare_policy_baseline` to check a resource snapshot. `learn_organization_policy` saves approved controls when you request an import. A live policy read does not automatically populate that store. [Policy learning guide](POLICY-LEARNING.md)
+Use `search_organization_policy` to retrieve imported standards and `compare_policy_baseline` to check a resource snapshot. `learn_organization_policy` saves approved controls when you request an import. [Policy learning guide](POLICY-LEARNING.md)
 
 ## Understand tokens and saved data
 

@@ -25,7 +25,8 @@ Started: <UTC timestamp>  Updated: <UTC timestamp>
 
 ## Evidence read
 - Organization controls: <count> matched (<control IDs>), searched <UTC timestamp>
-- Azure Policy: <assignment names and effects that constrain this service>, read <UTC timestamp>
+- Azure Policy: <scope, assignment IDs and effects that constrain this service>, read <UTC timestamp>
+- Project preferences: <profile fields used and which defaults remain assumptions>
 - Template: terraform_generate <kind>; required inputs: <list>
 - Reusable resources: <resource IDs>
 - Not available: <evidence that could not be read, and why>
@@ -66,7 +67,7 @@ Status values:
 
 ## policy-review.md
 
-One row per constraint that applies to the service.
+One row per constraint that applies to the service. Record the queried scope, collection time and any inaccessible assignments, unresolved rules, exemptions or missing scopes separately.
 
 ```markdown
 | Constraint | Source | Effect | Affects | Status |

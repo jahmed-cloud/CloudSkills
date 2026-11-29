@@ -8,32 +8,29 @@ Current GitHub and VS Code documentation supports repository skills under `.agen
 
 ## Local VS Code setup
 
-1. Install Node.js 24, install/sign into GitHub Copilot and open the CloudSkills root folder in VS Code.
-2. Run `npm ci` in that folder. For live collection, run `az login` with the intended Azure read identity and obtain the subscription UUID.
-3. Create `.vscode/mcp.json` with the configuration below, replacing the UUID.
-4. Start CloudSkills using the MCP controls or **MCP: List Servers**. Review/trust the server when the client requests it, enable the tools and open a Copilot agent session.
-5. Check skill discovery in the customization/skills UI and ask Copilot to use a named workflow. Verify that evidence came from tool calls rather than an unaided model response.
+To design infrastructure for an application, double-click `Start-CloudBuild.cmd` and select the application folder. The launcher prepares both service skills, the project profile, and the workspace MCP connection. [Launcher prerequisites and options](SERVICE-BUILDER.md#start-from-windows-with-vs-code-copilot)
+
+For manual setup, install Node.js 24 and Copilot, run `npm ci` in the CloudSkills checkout, and sign into Azure with the intended read identity if you need live evidence. In the Copilot harness, open **Chat: Open Customizations**, select **MCP Servers**, and add the server to your workspace or user configuration. The portable entry uses absolute paths:
 
 ```json
 {
-  "servers": {
+  "mcpServers": {
     "cloudskills": {
       "type": "stdio",
       "command": "node",
-      "args": ["${workspaceFolder}/src/server.js"],
-      "cwd": "${workspaceFolder}",
+      "args": ["C:/path/to/CloudSkills/src/server.js"],
       "env": {
         "AZURE_SUBSCRIPTIONS": "00000000-0000-0000-0000-000000000001",
-        "POLICY_DATABASE": "${workspaceFolder}/knowledge/organization/policies.db"
+        "POLICY_DATABASE": "C:/path/to/CloudSkills/knowledge/organization/policies.db"
       }
     }
   }
 }
 ```
 
-The same configuration is provided in `examples/copilot-mcp.json`; replace its subscription placeholder before using it.
+Replace the paths and the UUID, approve the server when requested, and confirm that `azure_policy_scope` is available in the agent session.
 
-VS Code's `.vscode/mcp.json` uses `servers`, `type`, `command`, `args`, `cwd` and `env`. Portable `.mcp.json` and Copilot user `mcp-config.json` use `mcpServers`; do not blindly copy one format into the other. If using WSL, a container or remote development, install Node/dependencies and authenticate Azure in the environment that launches the server. [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+For existing editor-managed `.vscode/mcp.json` setups, [the legacy configuration example](../examples/copilot-mcp.json) uses `servers`. If using WSL, a container or remote development, install Node/dependencies and authenticate Azure in the environment that launches the server. [VS Code MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
 
 Azure CLI authentication is optional if a configured service principal or managed identity is available to `DefaultAzureCredential`. The explicit UUID allowlist is required regardless. An offline snapshot review needs no Azure credentials. After a physical project-folder rename, reopen the renamed folder and update absolute client configuration paths.
 

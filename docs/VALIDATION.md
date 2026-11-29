@@ -2,11 +2,9 @@
 
 CloudSkills uses deterministic fixtures and mocked Azure HTTP responses for local validation. Run the checks from the project root with Node.js 24:
 
-Validated during this refactor: **59 tests passed, one optional PostgreSQL integration test skipped**, source/skill-frontmatter checks passed, and `tsc --noEmit` passed. All **14 skills** also passed the bundled skill validator. Both base and PostgreSQL Compose configurations validated. All nine generated Terraform JSON examples parsed through local Terraform validation; missing provider packages prevented provider-schema validation. Docker Desktop's daemon was unavailable, so no Docker image build/runtime result is claimed.
+On November 29, 2026, all 15 bundled skills passed the skill validator. A clean Windows installation installed the locked dependencies, configured a synthetic application for Copilot and Claude Code, and started the generated MCP connection. The server advertised 23 tools and generated a storage template offline.
 
-Fresh synthetic review artifacts are under `reports/cloudskills-preview-20261023/`; nine independent service examples and their implementation prerequisites are under `reports/service-examples-20261023/`. These folders are ignored by Git and are examples, not live tenant findings or deployments.
-
-The physical directory rename was attempted after validation and rejected by Windows because the workspace directory was in use. The current path remains AzureSkills; [migration steps](MIGRATION.md) document how to finish once the workspace is closed. Package and server branding are CloudSkills.
+All nine generated service configurations passed `terraform validate` using Terraform 1.15.8 and AzureRM 4.81.0. Both Compose configurations passed syntax validation. The synthetic CLI assessment produced 22 passing checks, four failures and one unknown from its fixture, and its HTML report rendered in Chrome.
 
 ```sh
 npm ci
@@ -29,10 +27,9 @@ The supplied synthetic subscription has six resources. Example/demo reports are 
 - Live Azure endpoint access, permissions, real subscription sizes and tenant behavior need a run with the intended read identity.
 - Docker image execution and the optional PostgreSQL service require their corresponding local services. Unit tests alone do not validate them.
 - Optional PostgreSQL integration runs when `TEST_POSTGRES_URL` points to a disposable test database and adds uniquely named controls.
-- CI configuration includes checks, PostgreSQL integration and Docker build work; a workflow file is not evidence that CI has run.
+- Each push runs the Windows and Linux checks, PostgreSQL integration and Docker image build. Open the run for the commit you are testing to see each result. [GitHub Actions validation runs](https://github.com/jahmed-cloud/CloudSkills/actions/workflows/ci.yml)
 - Copilot setup follows current official documentation. Live Copilot skill/tool discovery with your organization configuration and Azure context needs a client session.
-- Terraform examples are static JSON examples. Local analysis is not provider-backed `terraform validate`, a plan, full Azure Policy evaluation or deployment verification.
-- HTML structure/escaping and report contents are tested. A rendered browser visual review has not been completed.
+- Terraform provider validation checks configuration against the installed provider schema. Review a plan, applicable policies and deployment prerequisites for the intended subscription and inputs.
 - AWS and GCP adapters are placeholders and have no live validation or supported runtime behavior.
 
 Record the exact command outputs when validating a deployment. Do not equate a passing fixture test suite or a generated report with full security, architecture or FinOps coverage.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AzureReader } from '../src/collectors/azure.js';
 import { allowedSubscriptions } from '../mcp/auth/azure.js';
+import { readPolicyScope } from '../src/providers/azure/policy-scope.js';
 
 const id = '00000000-0000-0000-0000-000000000001';
 const credential = { getToken: async () => ({ token: 'mock-token' }) };
@@ -47,6 +48,124 @@ test('ARM lists paginate and reject foreign continuation URLs', async () => {
   assert.equal((await reader.list(id, 'rbac')).length, 2);
   reader.fetcher = async () => json({ value: [], nextLink: 'https://evil.example/steal' });
   await assert.rejects(reader.list(id, 'rbac'), /Unexpected Azure/);
+});
+
+test('policy scope pages inherited assignments and exemptions, and resolves a versioned initiative member by reference', async () => {
+  const subscription = `/subscriptions/${id}`;
+  const scope = `${subscription}/resourceGroups/workload`;
+  const ancestor = '/providers/Microsoft.Management/managementGroups/platform';
+  const assignment = `${ancestor}/providers/Microsoft.Authorization/policyAssignments/network`;
+  const initiative = '/providers/Microsoft.Authorization/policySetDefinitions/platform';
+  const policy = '/providers/Microsoft.Authorization/policyDefinitions/private-ingress';
+  const inherited = { id: assignment, properties: { scope: ancestor, policyDefinitionId: initiative, definitionVersion: '2.*.*', effectiveDefinitionVersion: '2.1.3', notScopes: [scope.toUpperCase()], enforcementMode: 'DoNotEnforce' } };
+  const reader = new AzureReader({ subscriptions: id, credential, fetcher: async (input, options) => {
+    const url = new URL(input);
+    assert.equal(options.method, 'GET');
+    if (url.pathname === `${scope}/providers/Microsoft.Authorization/policyAssignments`) {
+      assert.equal(url.searchParams.get('$filter'), 'atScope()');
+      assert.equal(url.searchParams.get('$expand'), 'EffectiveDefinitionVersion');
+      if (url.searchParams.has('cursor')) return json({ value: [{ id: `${scope}/providers/Microsoft.Authorization/policyAssignments/local`, properties: { scope } }] });
+      url.searchParams.set('cursor', 'next');
+      return json({ value: [inherited], nextLink: url.href });
+    }
+    if (url.pathname === `${scope}/providers/Microsoft.Authorization/policyExemptions`) {
+      assert.equal(url.searchParams.get('$filter'), 'atScope()');
+      return json({ value: [{ id: `${scope}/providers/Microsoft.Authorization/policyExemptions/temporary`, properties: { policyAssignmentId: assignment, expiresOn: '2026-01-01T00:00:00Z', policyDefinitionReferenceIds: ['private'] } }] });
+    }
+    if (url.pathname === `${initiative}/versions/2.1.3`) {
+      return json({ properties: { policyDefinitions: [{ policyDefinitionReferenceId: 'private', policyDefinitionId: policy, definitionVersion: '1.2.0' }] } });
+    }
+    assert.equal(url.pathname, `${policy}/versions/1.2.0`);
+    return json({ properties: { policyRule: { then: { effect: 'Deny' } } } });
+  } });
+  const input = { subscription: id, resourceGroup: 'workload', limit: 1 };
+  const first = await readPolicyScope(reader, input);
+  assert.equal(first.total, 2);
+  assert.equal(first.nextOffset, 1);
+  assert.equal(first.items[0].inherited, true);
+  assert.equal(first.items[0].excludedAtScope, true);
+  assert.equal(first.items[0].enforcementMode, 'DoNotEnforce');
+  assert.equal((await readPolicyScope(reader, { ...input, offset: 1 })).items[0].inherited, false);
+  const exemptions = await readPolicyScope(reader, { ...input, view: 'exemptions' });
+  assert.deepEqual(exemptions.items[0].policyDefinitionReferenceIds, ['private']);
+  assert.equal(exemptions.items[0].policyAssignmentId, assignment);
+  const selected = { ...input, view: 'definition', assignmentId: assignment };
+  assert.equal((await readPolicyScope(reader, selected)).members.items[0].policyDefinitionReferenceId, 'private');
+  const resolved = await readPolicyScope(reader, { ...selected, referenceId: 'private' });
+  assert.equal(resolved.definition.version, '1.2.0');
+  assert.equal(resolved.definition.policyRule.then.effect, 'Deny');
+});
+
+test('policy scope rejects unapproved subscriptions, cross-subscription definitions and fabricated assignments', async () => {
+  let calls = 0;
+  const other = '00000000-0000-0000-0000-000000000002';
+  const scope = `/subscriptions/${id}`;
+  const assignment = `${scope}/providers/Microsoft.Authorization/policyAssignments/local`;
+  const reader = new AzureReader({ subscriptions: id, credential, fetcher: async () => {
+    calls++;
+    return json({ value: [{ id: assignment, properties: { scope, policyDefinitionId: `/subscriptions/${other}/providers/Microsoft.Authorization/policyDefinitions/foreign` } }] });
+  } });
+  await assert.rejects(readPolicyScope(reader, { subscription: other }), /allowlist/);
+  await assert.rejects(readPolicyScope(reader, { subscription: id, resourceGroup: '../escape' }), /Invalid Azure/);
+  assert.equal(calls, 0);
+  const request = { subscription: id, view: 'definition' };
+  await assert.rejects(readPolicyScope(reader, { ...request, assignmentId: 'fabricated' }), /not returned/);
+  await assert.rejects(readPolicyScope(reader, { ...request, assignmentId: assignment }), /outside supported scope/);
+  await assert.rejects(reader.request(`${scope}/providers/Microsoft.Authorization/policyAssignments?api-version=2025-11-01`, {}), /supported read/);
+  assert.equal(calls, 2);
+});
+
+test('policy scope fetches custom names via a single encoded definition segment', async () => {
+  const scope = `/subscriptions/${id}`;
+  const assignment = `${scope}/providers/Microsoft.Authorization/policyAssignments/locations`;
+  const prefix = `${scope}/providers/Microsoft.Authorization/policyDefinitions/`;
+  const name = 'Allowed Régions #1';
+  const encoded = encodeURIComponent(name);
+  let definitionId;
+  let definitionReads = 0;
+  const reader = new AzureReader({ subscriptions: id, credential, fetcher: async input => {
+    const url = new URL(input);
+    if (url.pathname.endsWith('/policyAssignments')) {
+      return json({ value: [{ id: assignment, properties: { scope, policyDefinitionId: definitionId } }] });
+    }
+    assert.equal(url.pathname, prefix + encoded);
+    assert.equal(url.hash, '');
+    definitionReads++;
+    return json({ properties: { policyRule: { then: { effect: 'audit' } } } });
+  } });
+  const request = { subscription: id, view: 'definition', assignmentId: assignment };
+  for (const segment of [name, encoded]) {
+    definitionId = prefix + segment;
+    const evidence = await readPolicyScope(reader, request);
+    assert.equal(evidence.definition.id, definitionId);
+    assert.equal(evidence.definition.policyRule.then.effect, 'audit');
+  }
+  for (const segment of ['two%2Fsegments', 'two%5Csegments', '%2E%2E', 'invalid%25name', 'trailing%20']) {
+    definitionId = prefix + segment;
+    await assert.rejects(readPolicyScope(reader, request), /unsupported path/);
+  }
+  assert.equal(definitionReads, 2);
+});
+
+test('management group exclusions stay unknown unless an exclusion matches a known ancestor', async () => {
+  const scope = `/subscriptions/${id}`;
+  const group = '/providers/Microsoft.Management/managementGroups/company';
+  const childGroup = '/providers/Microsoft.Management/managementGroups/application-team';
+  const scenarios = [
+    { name: 'unknown', notScopes: [childGroup] },
+    { name: 'matching', notScopes: [childGroup, scope] },
+    { name: 'ancestor', notScopes: [group] },
+    { name: 'sibling', notScopes: [`${scope}/resourceGroups/other`] },
+  ];
+  const reader = new AzureReader({ subscriptions: id, credential, fetcher: async () => json({
+    value: scenarios.map(({ name, notScopes }) => ({
+      id: `${group}/providers/Microsoft.Authorization/policyAssignments/${name}`,
+      name, properties: { scope: group, notScopes },
+    })),
+  }) });
+  const result = await readPolicyScope(reader, { subscription: id, resourceGroup: 'app' });
+  const exclusions = Object.fromEntries(result.items.map(row => [row.name, row.excludedAtScope]));
+  assert.deepEqual(exclusions, { unknown: null, matching: true, ancestor: true, sibling: false });
 });
 
 test('Resource Graph validates page inputs before requesting Azure credentials', async () => {

@@ -1,128 +1,154 @@
 # CloudSkills
 
-CloudSkills is a local cloud architecture and FinOps toolkit with a Model Context Protocol (MCP) server, a deterministic CLI and reusable agent skills. **Azure is the only implemented provider.** The core uses provider-neutral contracts so that AWS and GCP adapters can be added later; those providers currently have placeholders only.
+CloudSkills helps you design Azure services using your application's code, your team's defaults and the Azure Policy assignments visible at the target scope. You can also run architecture and cost assessments from the command line. Azure is supported today. AWS and GCP adapters are planned.
 
-The engine collects read-only evidence, checks selected controls, stores organization policy locally and generates HTML, JSON and Mermaid review artifacts. It does not require an AI service or GitHub to run. Agent clients add conversational orchestration and interpretation.
+The skills guide the design interview and keep a decision record in your application. The local Model Context Protocol (MCP) server supplies Azure inventory, policy evidence and Terraform templates. The command-line reports can run without an AI client.
 
-## Report preview
+| What you want to do | Start here |
+| --- | --- |
+| Design a service in VS Code with Copilot or in Claude Code | [Install CloudSkills for an application](#install-cloudskills-for-an-application) |
+| Generate a report locally without an AI client or Azure login | [Run the offline demo](#run-the-offline-demo) |
+| Review a live subscription's architecture, cost and governance | [Assess an Azure subscription](#assess-an-azure-subscription) |
+| Connect Visual Studio, Cursor or another MCP client | [Client setup guide](docs/CLIENTS.md) |
 
-![CloudSkills demo report showing six reviewed resources, four observed failures, one unknown check and evidence-backed recommendations](docs/images/report-preview.png)
+## Get CloudSkills
 
-Offline-rendered preview of the synthetic report from `examples/subscription.json`, with a document layout adapted for the image. It contains no real tenant findings; the interactive browser layout differs. Run `npm run demo` to generate the HTML report locally.
-
-The package/server are renamed to CloudSkills. This local checkout currently remains at `C:/Users/jahmed/Desktop/Junaid/AzureSkills`: Windows blocked the physical rename while the workspace was open. Run the commands below from the existing checkout, or follow [the folder migration steps](docs/MIGRATION.md) after closing it. VS Code configuration using `${workspaceFolder}` works from either folder name.
-
-## Quick start: no AI or GitHub required
-
-Requires Node.js 24 LTS and npm. JavaScript runs directly; Node strips the erasable TypeScript used by the provider contracts and registry. There is no application bundle/build step.
+Install **Node.js 24.x** with npm. Verify that `node --version` starts with `v24.`. Clone the toolkit, or download and extract a ZIP from this repository.
 
 ```sh
+git clone https://github.com/jahmed-cloud/CloudSkills.git
 cd CloudSkills
+```
+
+Run the commands below from the **CloudSkills checkout**. For service design you will also select the **application folder** containing the app you want to build infrastructure for. Keep the checkout at a stable path because the application connects to its local server.
+
+## Install CloudSkills for an application
+
+For Copilot, sign in to GitHub Copilot in VS Code and make the `code` command available on your PATH. For Claude Code, sign in to Claude Code and make the `claude` command available. The launcher installs npm dependencies in the toolkit checkout when required.
+
+**Windows with VS Code Copilot**
+
+1. In File Explorer, double-click `Start-CloudBuild.cmd` inside the extracted or cloned CloudSkills folder.
+2. Choose your existing application folder. On a first install, leave the subscription box blank to start offline, or enter the comma-separated UUIDs of the Azure subscriptions you want the server to read.
+3. In the Copilot agent session opened for your application, enable or trust the project MCP server if prompted. [Windows launcher](Start-CloudBuild.cmd)
+
+**Terminal installation on Windows, macOS or Linux**
+
+Choose the line for your client. Replace `"/path/to/application"` with your application's actual folder. Windows paths such as `"C:/src/orders-api"` work too.
+
+```sh
+# VS Code with Copilot
+node scripts/start-cloud-build.js "/path/to/application"
+
+# Claude Code
+node scripts/start-cloud-build.js --client claude "/path/to/application"
+```
+
+Add `--install-only` to prepare the folder without opening the client. For live reads, add `--subscriptions "YOUR_SUBSCRIPTION_UUID"` before the folder argument. Rerunning the launcher with a blank subscription box or omitting `--subscriptions` preserves an existing allowlist. Supply new UUIDs to replace the installer-managed list or `--subscriptions=` to clear it.
+
+The installer adds both `cloudskills` and `cloud-build` to the application's `.github/skills/` (Copilot) or `.claude/skills/` (Claude Code), registers a local STDIO server in `.mcp.json`, and creates `.cloudskills/profile.json`. An existing profile is preserved. [Installer options and manual setup](docs/SERVICE-BUILDER.md)
+
+### Verify the connection
+
+In the application folder, run this prompt in agent chat. It works offline:
+
+> Call the CloudSkills `terraform_generate` tool with kind `storage` and name `demoexports`. Show me the required inputs and deployment checklist.
+
+Check the tool activity for a successful `terraform_generate` call. You can do this before signing in to Azure. To check **live** access, authenticate in the same environment as the MCP server. For a local Azure CLI login:
+
+```sh
+az login
+az account list --query "[].{Subscription:name,ID:id}" --output table
+```
+
+Choose the intended UUID, add it to the installer-managed allowlist, restart the MCP server, then ask:
+
+> Call `azure_policy_scope` for subscription `<UUID>` and resource group `<group>`. List the first page of assignments and show the scope you queried.
+
+The Azure identity also needs the relevant read permissions. CloudSkills obtains short-lived Azure tokens through `DefaultAzureCredential`. CloudSkills records no access tokens in the profile or generated reports. Azure CLI can retain its own sign-in cache. [Policy tool contract](docs/MCP.md#azure-policy-for-a-design) · [Credentials and saved data](docs/SERVICE-BUILDER.md#understand-tokens-and-saved-data)
+
+### Personalize and use the interview
+
+In the application's `.cloudskills/profile.json`, fill in the fields your team uses. For example, an orders team might set the following values:
+
+```json
+{
+  "team": "Orders",
+  "environments": {
+    "production": { "resourceGroup": "rg-orders-prod", "region": "westeurope" }
+  },
+  "tags": { "owner": "orders-team" },
+  "monthlyBudget": { "amount": 350, "currency": "EUR" }
+}
+```
+
+You can also specify the default subscription, naming conventions, approved Terraform modules and shared resources. Profile values are design preferences. Access is controlled separately by Azure permissions and the server allowlist. [Complete profile template](examples/cloudskills-profile.json)
+
+Start in Claude Code with `/cloudskills` or ask Copilot to use the skill by name:
+
+> Use the cloudskills skill to design a private API for this repository in production. Check our Azure Policy and shared resources. Ask me one unresolved question at a time. When the design is ready, generate Terraform HCL for review.
+
+The interview combines the profile and repository with visible assignments, initiative definitions, exemptions and previously imported organization controls. It records supported constraints and gaps in `services/<workload>/<run>/` under your application. Open `requirements.md`, `decisions.md` and `policy-review.md` to review or resume the interview. The `cloud-build` skill uses those decisions to write infrastructure files, validation notes and a deployment checklist. Ask for a parameterized Azure PowerShell script if that is your preferred deliverable. Deployment requires a separate action. [Interview walkthrough](docs/SKILLS.md#chat-with-cloudskills) · [Build outputs](docs/SERVICE-BUILDER.md)
+
+## Run the offline demo
+
+In the CloudSkills checkout, install the locked dependencies and run the synthetic example:
+
+```sh
 npm ci
-npm run check
-npm run typecheck
-npm test
 npm run demo
 ```
 
-Open `reports/demo/report.html`. The synthetic demo includes a report, JSON evidence, three Mermaid diagrams, two Azure Terraform JSON examples and an artifact manifest. Existing artifacts are never overwritten. For another run, choose a fresh output directory:
+Open **`reports/demo/report.html`**. The same folder contains JSON evidence, three Mermaid diagrams, two Terraform JSON examples and an artifact manifest. Use a fresh output directory on subsequent runs:
 
 ```sh
-npm run audit -- --provider azure --input examples/subscription.json --output reports/demo-2
+npm run audit -- --input examples/subscription.json --output reports/demo-2
 ```
 
-For local live Azure reads, authenticate with `az login`, use the subscription UUID, and set the explicit allowlist before running:
+![Example CloudSkills report showing six synthetic resources and the findings from their configuration review](docs/images/report-preview.png)
+
+## Assess an Azure subscription
+
+After `npm ci`, sign in as an Azure identity with read access and set the explicit subscription allowlist. In PowerShell:
 
 ```powershell
-$env:AZURE_SUBSCRIPTIONS = "your-subscription-uuid"
-npm run audit -- --provider azure --subscription $env:AZURE_SUBSCRIPTIONS --output reports/live-review
-```
-
-Azure is the default for compatibility. The standard CLI report covers inventory configuration checks. Add `--assessment` to create a linked Markdown brief and JSON evidence bundle with Azure Policy states, RBAC, resource PIM, month-to-date costs and cached Azure Advisor recommendations.
-
-```powershell
+$env:AZURE_SUBSCRIPTIONS = "YOUR_SUBSCRIPTION_UUID"
 npm run audit -- --subscription $env:AZURE_SUBSCRIPTIONS --assessment --output reports/live-assessment
 ```
 
-Start with `assessment.md`. Each subscription has its own evidence and collection status. A denied or failed supplemental read is marked unavailable and the rest of the report is still written. Cost is grouped by currency and an empty billing response is marked unknown. Advisor data uses [Azure's cached recommendations](https://learn.microsoft.com/en-us/rest/api/advisor/recommendations/list?view=rest-advisor-2025-01-01). Check recommendation freshness and suppressions before acting.
+For Bash or Zsh:
 
-Add approved organization controls to an offline review:
+```sh
+export AZURE_SUBSCRIPTIONS="YOUR_SUBSCRIPTION_UUID"
+npm run audit -- --subscription "$AZURE_SUBSCRIPTIONS" --assessment --output reports/live-assessment
+```
+
+Open `reports/live-assessment/assessment.md` for cost, RBAC, resource PIM, policy compliance and Advisor evidence. Open `report.html` for inventory findings. Costs are month-to-date actuals by currency. When a supplemental source denies access, the assessment records that gap and continues with the available evidence. Omit `--assessment` for an inventory-only review.
+
+To compare a snapshot against an organization baseline, supply a controls file. The example below uses synthetic controls:
 
 ```sh
 npm run audit -- --input examples/subscription.json --policy examples/organization-controls.json --output reports/with-policy
 ```
 
-The comparison is saved as `organization-policy.json`. Combine `--assessment` with `--policy` to include the comparison summary in the brief. A snapshot-based assessment works offline and labels live evidence as uncollected. `--fail-on-findings` returns 2 for built-in or local organization control failures. Input errors and failed inventory collection return 1. Supplemental evidence status is included in the JSON output and does not change those exit codes.
+Read `organization-policy.json` for the comparison. In CI, `--fail-on-findings` returns exit code 2 for supported built-in or organization control failures. Input or collection errors return 1. [Policy learning and supported rules](docs/POLICY-LEARNING.md)
 
-## How users interact
+## Troubleshooting
 
-**Windows and VS Code Copilot** · Double-click [`Start-CloudBuild.cmd`](Start-CloudBuild.cmd) in your local CloudSkills checkout and select your application folder. It installs `/cloud-build` for that project and opens the infrastructure interview in Copilot. [Setup and manual alternatives](docs/SERVICE-BUILDER.md)
+| Symptom | What to check |
+| --- | --- |
+| The skills appear, but the tools are missing | Open the selected **application** folder, check its `.mcp.json`, then enable or restart the `cloudskills` server in the client. If the checkout moved, update the absolute server and policy database paths. |
+| The installer finishes, but chat does not open | Open your application manually in the client. Check that `code` or `claude` is on PATH, then use the `cloudskills` skill by name. |
+| Azure reports the subscription is outside the allowlist | Rerun the installer with the intended UUID. For a custom MCP configuration, edit `AZURE_SUBSCRIPTIONS` in that server entry and restart it. |
+| Policy collection returns HTTP 403 | Check the server identity and its Azure read access at the requested scope. Record any inaccessible evidence in the design. |
+| A skill already exists and differs | Compare the installed folder with the source skill. Preserve your edits before replacing an older copy, then rerun the launcher. |
+| An audit reports that a file already exists | Use a fresh `--output` directory to preserve the existing report. |
 
-To design new Azure infrastructure, invoke `cloud-build` in your application workspace. The guided interview records decisions in a Markdown document and can produce Terraform or an Azure PowerShell script for review. [Invocation commands and examples](docs/SERVICE-BUILDER.md)
+## MCP and Docker
 
-Use the CLI for repeatable reports, or connect an MCP client and talk to it in chat. To start from what you want to build, with policy checked first, use the `cloudskills` skill:
+For a manually configured STDIO client, use `node` with the absolute path to `src/server.js`. Set `POLICY_DATABASE` to the absolute path of the intended store and `AZURE_SUBSCRIPTIONS` to the allowed UUIDs. Current Copilot and Claude Code project configs use `mcpServers` in `.mcp.json`. Editor-managed VS Code configs use `servers` in `.vscode/mcp.json`. [Client configuration examples](docs/CLIENTS.md) · [MCP contracts](docs/MCP.md)
 
-```text
-/cloudskills help me create a web app
-```
-
-It reads your Azure Policy assignments, imported organization controls and the matching CloudSkills template, then asks you one design question at a time, each with its recommendation and the evidence behind it. Every decision is recorded under `services/<workload>/<run>/`, and `cloud-build` then generates the Terraform from those decisions. [Chat with CloudSkills](docs/SKILLS.md#chat-with-cloudskills) shows a full exchange.
-
-For an assessment, name the workflow in natural language:
-
-> Use the cloud-architecture-finops skill to review subscription contoso-prod. Check Azure's evaluated policy compliance and our imported organization controls, explain cost evidence and gaps, and save the report with supporting evidence in the dedicated working folder.
-
-A skill is a workflow instruction file. Tools perform collection and checks. Authentication, MCP configuration and imported organization controls must be available separately. **No organization policy is discovered or learned automatically merely by installing a skill.** [Policy learning](docs/POLICY-LEARNING.md) explains Azure-evaluated states versus local baseline comparisons. [AI client setup](docs/CLIENTS.md) covers VS Code Copilot, Visual Studio Copilot, Claude Code, Cursor and other compatible clients, including skill locations, MCP commands and example requests.
-
-## MCP setup
-
-The canonical entry point is `src/server.js`; `mcp/server/index.js` remains a compatibility entry point. Existing 22 tool names, including `azure_*`, remain available. Clients use different configuration formats: this generic example uses `mcpServers`, while VS Code `.vscode/mcp.json` uses `servers`.
-
-```json
-{
-  "mcpServers": {
-    "cloudskills": {
-      "command": "node",
-      "args": ["C:/path/to/CloudSkills/src/server.js"],
-      "env": {
-        "POLICY_DATABASE": "C:/path/to/CloudSkills/knowledge/organization/policies.db",
-        "AZURE_SUBSCRIPTIONS": "your-subscription-uuid"
-      }
-    }
-  }
-}
-```
-
-Use your actual absolute installation path. `npm start` starts STDIO; stdout is reserved for MCP. Azure uses `DefaultAzureCredential`, supporting configured service principals, managed identity and a local Azure CLI login. An empty subscription allowlist disables live collection.
-
-HTTP requires a random bearer token of at least 32 characters:
-
-```powershell
-$env:MCP_AUTH_TOKEN = node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
-npm run start:http
-```
-
-Connect to `http://127.0.0.1:3000/mcp` with `Authorization: Bearer <token>`. Configure environment variables directly or use `node --env-file=.env src/server.js --transport http`; the application does not automatically read `.env`. HTTP is a trusted-client, single-organization deployment using a shared token. See [MCP contracts](docs/MCP.md) and [security](docs/SECURITY.md).
-
-## Capabilities and limits
-
-| Area | Tools and supported behavior |
-|---|---|
-| Azure collection | `azure_inventory`, `azure_resource_graph`: paginated Resource Graph reads, explicit subscription allowlist, bounded inventory cache |
-| Azure reviews | `azure_architecture_review`, `azure_security_audit`, `azure_identity_audit`, `azure_network_audit`, `azure_waf_review`: selected Key Vault, Storage, App Service, NSG and sample tag checks |
-| Specialized Azure evidence | `azure_rbac_audit`, `azure_pim_review`, `azure_policy_audit`, `azure_cost_analysis`: subscription role/PIM records, evaluated policy states and month-to-date actual costs |
-| Organization knowledge | `learn_organization_policy`, `search_organization_policy`, `compare_policy_baseline`: validated controls in SQLite or PostgreSQL |
-| Azure Terraform | `terraform_analyze`, `terraform_security_scan`, `terraform_generate`: JSON inspection and nine service templates; no provider execution |
-| Diagrams | `generate_architecture_diagram`, `generate_network_diagram`, `generate_identity_diagram`: grouped Mermaid and graph JSON from normalized references |
-| Reports | `generate_html_report`, `generate_json_report`: complete provider-neutral audit reports returned as content |
-
-A clean result is not a full security, CAF, WAF, networking, identity or financial assessment. Identity tools do not collect Entra directory evidence. Cost evidence is month-to-date actual cost, not historical meter-level utilization or calculated savings. [Architecture](docs/ARCHITECTURE.md) lists coverage boundaries.
-
-Supported Terraform generation kinds are `storage`, `keyvault`, `virtual-network`, `app-service`, `virtual-machine`, `sql-database`, `postgresql`, `aks` and `container-app`. Outputs include required inputs, a deployment checklist and `policyStatus: "not-evaluated"`. Templates provide starting configurations for review; organizational applicability and deployment requirements still need evaluation.
-
-## Local Docker deployment
-
-Docker is optional. Set `MCP_AUTH_TOKEN` before starting. Compose binds the published port to host loopback; SQLite persists in a named volume.
+To run the HTTP server locally in Docker, use PowerShell from the checkout:
 
 ```powershell
 $env:MCP_AUTH_TOKEN = node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
@@ -130,38 +156,20 @@ docker compose up --build -d
 docker compose logs --tail 50
 ```
 
-The image installs production dependencies separately from application sources so source changes can reuse the dependency layer. Node runs the same source entry point as the local server, with no transpilation at container startup. The container runs as a non-root user with a read-only root filesystem. The inventory cache is process-local and is lost on restart.
+Connect your MCP client to `http://127.0.0.1:3000/mcp` and supply the `Authorization: Bearer <token>` header. Compose publishes the server on loopback and keeps the SQLite policy database in a volume. For live Azure reads, configure an allowed subscription and Azure credentials in the container environment. Stop the service with `docker compose down`.
 
-For live reads, supply the allowlist and supported Azure credential variables through the deployment's secret mechanism. Your host's `az login` is not automatically available inside the container. A local test with a read identity is required to establish endpoint access.
+To use PostgreSQL, supply `POSTGRES_PASSWORD` through the environment and start with `docker compose -f docker-compose.yml -f docker/postgres.compose.yml up --build -d`. Use the same Compose files when stopping. HTTP uses a shared bearer token for the configured identity and policy store. [Security boundaries](docs/SECURITY.md)
 
-Optional PostgreSQL policy storage:
+## Development and supported capabilities
 
-```powershell
-# Set POSTGRES_PASSWORD to a strong, URL-safe secret in the environment first.
-docker compose -f docker-compose.yml -f docker/postgres.compose.yml up --build -d
+Run the repository checks after `npm ci`:
+
+```sh
+npm run check
+npm run typecheck
+npm test
 ```
 
-Stop without deleting retained data using `docker compose down` (use both Compose files when running PostgreSQL). Docker build and live database validation status is recorded in [Validation](docs/VALIDATION.md).
+The CLI and MCP server share a provider-neutral core for reports, diagrams, caching and organization policy storage. The Azure adapter implements Resource Graph inventory, targeted configuration reviews, Azure Policy evidence and FinOps collection. Terraform templates cover Storage, Key Vault, virtual networks, App Service, Linux VMs, Azure SQL, PostgreSQL, AKS and Container Apps. Generated templates require workload-specific inputs and validation. AWS and GCP have reserved provider directories for future implementation.
 
-## Provider architecture and roadmap
-
-```text
-src/
-  core/                  MCP transport/router, contracts, reporting, policy, cache, graphs
-    interfaces/index.ts  ICloudInventory, ICloudCost, ICloudPolicy and evidence contracts
-  providers/
-    azure/               ARM authentication/collection, normalization, rules and tools
-    aws/                 Placeholder; planned, not implemented
-    gcp/                 Placeholder; planned, not implemented
-  bootstrap.js           Concrete provider registration and dependency injection
-  server.js              Canonical MCP entry point
-  cli/                   Local audit orchestration
-```
-
-Core reporting and storage consume normalized data and have no Azure SDK dependency. Azure native behavior stays in its adapter. Existing import/entry paths are retained as compatibility shims. Future providers must implement the contracts, normalize their references and register their tools; adding placeholders does not enable collection.
-
-The repository contains 15 agent workflows in `.agents/skills/`. Supported Copilot and Cursor versions discover them there; Claude Code uses a documented `.claude/skills/` installation step. [AI client setup](docs/CLIENTS.md), [Skills](docs/SKILLS.md), [Copilot](docs/COPILOT.md), [Architecture](docs/ARCHITECTURE.md), [MCP](docs/MCP.md), [Policy learning](docs/POLICY-LEARNING.md), [Security](docs/SECURITY.md), [Validation](docs/VALIDATION.md).
-
-Generated tenant reports, policy databases, credentials and dependency folders are ignored by Git. Review organizational evidence before sharing it through any external AI client. No deployment, remediation or deletion tools exist.
-
-
+[Architecture and roadmap](docs/ARCHITECTURE.md) · [MCP tools and limits](docs/MCP.md) · [All agent skills](docs/SKILLS.md) · [Validation](docs/VALIDATION.md)

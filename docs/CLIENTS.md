@@ -2,7 +2,7 @@
 
 CloudSkills provides two independently configured capabilities: **skills** describe repeatable workflows; **MCP tools** collect evidence, evaluate supported controls and generate artifacts. Connect the MCP server and enable the relevant skill in your client. Installing one does not automatically configure the other.
 
-The same 15 workflow folders and 22 MCP tools can be reused across compatible clients. Compatibility below follows the linked official documentation checked on **2026-11-24**; a live session with each client and your tenant is still required to verify the complete setup. Azure is the implemented cloud provider; AWS/GCP are planned.
+CloudSkills provides 15 workflows and 23 MCP tools for compatible clients. Azure is the implemented provider. AWS and GCP support is planned.
 
 For an infrastructure design interview, use the following prompt in the application workspace:
 
@@ -14,7 +14,7 @@ The agent starts or updates a Markdown design document in the application worksp
 
 | Client | Skills in this repository | Local MCP configuration | Notes |
 |---|---|---|---|
-| GitHub Copilot in VS Code | `.agents/skills/` is supported | `.vscode/mcp.json`, with top-level `servers` | Use an agent session and enable the server/tools. See [Copilot guide](COPILOT.md). |
+| GitHub Copilot in VS Code | The launcher uses `.github/skills/`. The checkout uses `.agents/skills/`. | Workspace `.mcp.json` with `mcpServers` | Use an agent session and enable the server/tools. See [Copilot guide](COPILOT.md). |
 | GitHub Copilot in Visual Studio | `.agents/skills/` is supported in versions with Agent Skills | Add through the tool picker, or `.vs/mcp.json` with `servers` | MCP: VS 2022 17.14+ / VS 2026. Native skills: VS 2026 18.5+. |
 | Claude Code | Copy desired complete folders to `.claude/skills/` | `claude mcp add` or project `.mcp.json` with `mcpServers` | Invoke `/cloudskills <request>`, another workflow such as `/cloud-build`, or name the skill in chat. |
 | Cursor | `.agents/skills/` is supported | `.cursor/mcp.json` with `mcpServers` | Enable the server in Customize/MCP and select the skill through `/` or name it. |
@@ -40,9 +40,9 @@ Keep `POLICY_DATABASE` absolute so all sessions use the intended organization st
 
 ## VS Code with GitHub Copilot
 
-Open this checkout as the VS Code workspace. Create `.vscode/mcp.json` using [the existing configuration example](../examples/copilot-mcp.json), replace its subscription placeholder, then start CloudSkills through the MCP controls. The example uses `${workspaceFolder}`, which resolves to the open checkout. Keep skills in `.agents/skills/`; no copy is required. Use Copilot's agent experience, enable CloudSkills tools, and verify skill discovery. [Detailed setup and prompts](COPILOT.md).
+For an application workspace, use the [CloudSkills launcher](SERVICE-BUILDER.md#start-from-windows-with-vs-code-copilot). It installs the skills and adds a portable workspace `.mcp.json`. Enable the server and verify that `azure_policy_scope` is visible in the Copilot session. In the CloudSkills checkout itself, the skills are already discoverable in `.agents/skills/`. [Detailed setup and prompts](COPILOT.md)
 
-The `.vscode/mcp.json` format uses `servers`. Copilot's portable `.mcp.json` format uses `mcpServers`; available configuration destinations vary by harness/version. Follow the active client's schema rather than renaming one file and assuming it is equivalent. [VS Code configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration).
+Current Copilot uses `mcpServers` in workspace `.mcp.json` or the Copilot user MCP configuration. Existing editor-managed `.vscode/mcp.json` files use `servers` and may be forwarded by VS Code. Follow the active harness's configuration and trust controls. [VS Code configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
 
 ## Visual Studio with GitHub Copilot
 
@@ -69,6 +69,8 @@ For a configuration file, the documented solution-local `.vs/mcp.json` location 
 Supported Visual Studio versions discover `.agents/skills/` directly. Review skill activation in chat/tool controls; an older MCP-capable version may need the workflow instructions supplied manually or an upgrade for native skills. [Visual Studio skill requirements and locations](https://learn.microsoft.com/en-us/visualstudio/ide/copilot-agent-skills).
 
 ## Claude Code
+
+For the service-design workflow, run the [launcher](SERVICE-BUILDER.md#start-from-windows-with-vs-code-copilot) with `--client claude`. This configures both service skills and the project MCP server in one command.
 
 Claude Code documents project skills under `.claude/skills/`. Keep `.agents/skills/` as this repository's authoritative source and copy the **whole skill folder**, including `references/`, `assets/`, `scripts/` or other supporting files when present. A single `SKILL.md` copy can break relative references. This PowerShell example copies all workflows without overwriting an existing skill:
 

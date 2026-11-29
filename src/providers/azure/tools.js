@@ -6,6 +6,7 @@ import { snapshotSchema } from '../../core/model.js';
 import { toolFactory } from '../../core/mcp/tool.js';
 import { registerResources } from './resources.js';
 import { registerPrompts } from './prompts.js';
+import { readPolicyScope } from './policy-scope.js';
 
 export function registerAzureTools(server, provider) {
   const azure = provider.reader;
@@ -29,6 +30,12 @@ export function registerAzureTools(server, provider) {
   tool('azure_rbac_audit', 'Review privileged built-in role assignments in one allowed subscription.', { subscription: z.guid(), ...pagination }, async a => { const r = rbacAudit(await azure.list(a.subscription, 'rbac')); return { ...r, findings: page(r.findings, a.limit, a.offset) }; }, { remote: true });
   tool('azure_pim_review', 'Review Azure-resource PIM assignments for absent end times. Does not assess Entra directory PIM.', { subscription: z.guid(), ...pagination }, async a => { const [active, eligible] = await Promise.all([azure.list(a.subscription, 'pimActive'), azure.list(a.subscription, 'pimEligible')]); const result = pimReview(active, eligible); return { ...result, reviewCandidates: page(result.reviewCandidates, a.limit, a.offset) }; }, { remote: true });
   tool('azure_policy_audit', 'Read Azure Policy compliance states; evaluation may lag current resources. Does not import definitions.', { subscription: z.guid(), ...pagination }, async a => { const rows = await azure.list(a.subscription, 'policyStates'); return { counts: policyStateCounts(rows), evidence: page(rows.filter(r => r.complianceState !== 'Compliant'), a.limit, a.offset), limitations: ['Policy state freshness and assignment coverage must be reviewed.'] }; }, { remote: true });
+  tool('azure_policy_scope', 'Read assignments or exemptions at an allowed subscription or resource group, including inherited evidence visible to the Azure identity. In definition view, supply an assignment ID from that scope and optionally an initiative member reference ID. Does not evaluate deployment compliance.', {
+    subscription: z.guid(), resourceGroup: z.string().min(1).max(90).optional(),
+    view: z.enum(['assignments', 'exemptions', 'definition']).default('assignments'),
+    assignmentId: z.string().min(1).max(2048).optional(), referenceId: z.string().min(1).max(256).optional(),
+    limit: z.number().int().min(1).max(25).default(10), offset: z.number().int().min(0).max(5000).default(0),
+  }, a => readPolicyScope(azure, a), { remote: true });
   tool('azure_cost_analysis', 'Summarize month-to-date actual cost without mixing currencies or inventing savings.', { subscription: z.guid() }, async a => provider.getCost({ accountIds: [a.subscription] }), { remote: true });
   for (const name of ['terraform_analyze', 'terraform_security_scan']) tool(name, 'Statically inspect Terraform JSON configuration or show -json output. HCL and provider execution are not supported.', { document: z.record(z.string(), z.unknown()) }, a => terraformAnalyze(a.document));
   tool('terraform_generate', 'Generate reviewable Azure service Terraform JSON for storage, Key Vault, VNet, App Service, VM, SQL, PostgreSQL, AKS or Container Apps. Returns required inputs and a deployment checklist; policy compliance is not inferred. Never runs plan/apply.', terraformOptions.shape, terraformGenerate);

@@ -1,0 +1,14 @@
+{
+  "team": null,
+  "owner": null,
+  "defaultSubscriptionId": null,
+  "environments": {
+    "development": { "subscriptionId": null, "resourceGroup": null, "region": null },
+    "production": { "subscriptionId": null, "resourceGroup": null, "region": null }
+  },
+  "naming": null,
+  "tags": {},
+  "monthlyBudget": null,
+  "terraformModules": {},
+  "sharedResources": []
+}

@@ -28,10 +28,22 @@ export function configureService(configuration, { name, kind }, common) {
   if (kind === 'virtual-network') {
     resources.azurerm_virtual_network = { main: { ...common, name: `${name}-vnet`, address_space: add('address_space', 'list(string)', 'Approved nonoverlapping VNet IPv4 CIDR ranges.', { condition: '${length(var.address_space) > 0 && alltrue([for cidr in var.address_space : can(cidrnetmask(cidr))])}', error_message: 'Supply at least one valid IPv4 CIDR.' }) } };
     resources.azurerm_subnet = { main: { name: 'workload', resource_group_name: common.resource_group_name, virtual_network_name: resource('azurerm_virtual_network.main.name'), default_outbound_access_enabled: false, address_prefixes: add('subnet_prefixes', 'list(string)', 'Workload subnet IPv4 CIDRs contained within the VNet ranges.', { condition: '${length(var.subnet_prefixes) > 0 && alltrue([for cidr in var.subnet_prefixes : can(cidrnetmask(cidr))])}', error_message: 'Supply at least one valid IPv4 subnet CIDR.' }) } };
-    resources.azurerm_network_security_group = { main: { ...common, name: `${name}-nsg`, security_rule: [{ name: 'DenyInternetInbound', priority: 100, direction: 'Inbound', access: 'Deny', protocol: '*', source_port_range: '*', destination_port_range: '*', source_address_prefix: 'Internet', destination_address_prefix: '*' }] } };
-    resources.azurerm_subnet_network_security_group_association = { main: { subnet_id: resource('azurerm_subnet.main.id'), network_security_group_id: resource('azurerm_network_security_group.main.id') } };
+    resources.azurerm_network_security_group = { main: { ...common, name: `${name}-nsg` } };
+    resources.azurerm_network_security_rule = {
+      deny_internet_inbound: {
+        name: 'DenyInternetInbound', resource_group_name: common.resource_group_name,
+        network_security_group_name: resource('azurerm_network_security_group.main.name'),
+        priority: 100, direction: 'Inbound', access: 'Deny', protocol: '*',
+        source_port_range: '*', destination_port_range: '*',
+        source_address_prefix: 'Internet', destination_address_prefix: '*',
+      },
+    };
+    resources.azurerm_subnet_network_security_group_association = { main: {
+      subnet_id: resource('azurerm_subnet.main.id'), network_security_group_id: resource('azurerm_network_security_group.main.id'),
+      depends_on: ['azurerm_network_security_rule.deny_internet_inbound'],
+    } };
     checklist.push('Confirm address-space containment and overlap against on-premises, peered networks and reserved service ranges.', 'Add workload-specific NSG rules, DNS, routes, controlled egress and peering; the template includes no hub connectivity.');
-    sources.push(reference('virtual_network'), reference('subnet'), reference('network_security_group'));
+    sources.push(reference('virtual_network'), reference('subnet'), reference('network_security_group'), reference('network_security_rule'));
   } else if (kind === 'app-service') {
     resources.azurerm_service_plan = { main: { ...common, name: `${name}-plan`, os_type: 'Linux', sku_name: add('app_service_sku', 'string', 'Region-supported paid Linux plan SKU with Always On and Private Endpoint support; validate cost and capacity.'), worker_count: 1 } };
     resources.azurerm_linux_web_app = { main: { ...common, service_plan_id: resource('azurerm_service_plan.main.id'), https_only: true, public_network_access_enabled: false,

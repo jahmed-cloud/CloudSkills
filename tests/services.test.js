@@ -38,6 +38,17 @@ test('legacy storage and Key Vault calls retain defaults and supported static ch
   }
 });
 
+test('virtual network attaches the NSG after its standalone Internet deny rule', () => {
+  const { resource } = generate('virtual-network').document;
+  const rule = resource.azurerm_network_security_rule.deny_internet_inbound;
+  assert.equal(Object.hasOwn(resource.azurerm_network_security_group.main, 'security_rule'), false);
+  assert.equal(rule.network_security_group_name, '${azurerm_network_security_group.main.name}');
+  assert.equal(rule.access, 'Deny');
+  assert.equal(rule.direction, 'Inbound');
+  assert.equal(rule.source_address_prefix, 'Internet');
+  assert.deepEqual(resource.azurerm_subnet_network_security_group_association.main.depends_on, ['azurerm_network_security_rule.deny_internet_inbound']);
+});
+
 test('compute examples require private access and workload-specific image/SSH/runtime choices', () => {
   const vm = generate('virtual-machine').document;
   assert.equal(vm.resource.azurerm_linux_virtual_machine.main.disable_password_authentication, true);

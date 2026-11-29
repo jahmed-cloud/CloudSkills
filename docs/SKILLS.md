@@ -36,16 +36,16 @@ Start with what you want to build. In Claude Code or Cursor, type the skill name
 
 A session runs in four stages:
 
-1. **Evidence first.** It asks for the target subscription and working folder. It then reads your imported organization controls (`search_organization_policy`) and Azure-evaluated policy states (`azure_policy_audit`). With your OK, it reads the policy assignments and exemptions that would apply to a new deployment through read-only Azure CLI. It generates the matching template with `terraform_generate` to learn which inputs are required, and looks for existing networks, DNS zones, Key Vaults and workspaces to reuse.
-2. **Grilling.** It asks one question at a time in dependency order: environment, region, hosting model, network exposure, identity, data and secrets, availability, scale, operations, cost and delivery. Each question comes with why it matters, what the evidence says and a recommendation. Questions the evidence already answers are stated, not asked. Vague answers are pushed to numbers, and conflicts with policy are named with options rather than worked around.
+1. **Evidence first.** The interview uses repository files and `.cloudskills/profile.json` to infer the workload and identify its target. It checks imported controls, Azure assignments and exemptions through `azure_policy_scope`, the matching template and reusable resources. It confirms the target only when it needs clarification.
+2. **Interview.** Each question covers an unresolved design decision and includes the evidence, a recommendation and the main trade-off. The interview records facts it can verify, labels defaults as assumptions, and asks for measurable requirements when an answer is too vague to design against.
 3. **Living document.** Every answer updates `requirements.md`, `decisions.md` and `policy-review.md` under `services/<workload>/<run>/` in your working folder, so you can stop and resume.
-4. **Hand-off.** When every question is decided, assumed or explicitly open, it summarizes the design. If you agree, it continues with cloud-build to generate Terraform, validation notes and a deployment checklist in the same folder. Nothing is deployed.
+4. **Hand-off.** Once you request implementation, cloud-build uses the existing decision record to generate Terraform or PowerShell, validation notes and a deployment checklist in the same folder. Deployment is a separate step.
 
 `cloud-build` has its own design interview, which starts from your application's source and deployment files ([usage guide](SERVICE-BUILDER.md)). Use `/cloudskills` when you want Azure Policy and the templates read before the first question.
 
 Answer "use your recommendation" to any question, or "skip to defaults" to record the remaining recommendations as assumptions. The [question bank](../.agents/skills/cloudskills/references/question-bank.md) and the [session document contract](../.agents/skills/cloudskills/references/session-doc.md) list what it asks and what it records.
 
-Live subscription reads need the subscription UUID in the server's `AZURE_SUBSCRIPTIONS` allowlist. Without it, the session still works from organization controls, templates and your answers, and keeps subscription-specific questions open.
+Live reads need Azure credentials and the subscription UUID in the server's `AZURE_SUBSCRIPTIONS` allowlist. Without live access, the session uses the profile, repository, stored controls and templates, and records the missing evidence. [One-click installation and profile setup](SERVICE-BUILDER.md)
 
 An illustrative exchange, using synthetic names rather than tenant output:
 
