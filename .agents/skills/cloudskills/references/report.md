@@ -24,7 +24,7 @@ Follow the architecture-board workflow. It builds a proposal from `requirements.
 
 ## Writing style
 
-The generated HTML leads with headline numbers and charts, then gives each failed control one line of evidence and one line of suggestion. It states status, severity and outcome in words. Match it in chat and in any Markdown you write about the report: the numbers, then one line per item, with no preamble or recap. Do not add tag-style labels such as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH] or emoji status icons.
+The generated HTML leads with headline numbers and charts, then gives each failed control one line of evidence and one line of suggestion. It states status, severity and outcome in words, and its footer links to the CloudSkills repository as the source. Match it in chat and in any Markdown you write about the report: the numbers, then one line per item, with no preamble or recap. Do not add tag-style labels such as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH] or emoji status icons.
 
 Reports are local files. Sharing them is the user's decision, and this command does not send them anywhere.
 

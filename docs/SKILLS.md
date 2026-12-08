@@ -25,7 +25,7 @@ For client-specific installation, see [AI client setup](CLIENTS.md). Current Cur
 | html-report | Produce reproducible report artifacts |
 | architecture-board | Turn the recorded design into a standalone HTML brief for an Architecture Board |
 
-Every workflow keeps reports short and visual: headline numbers and charts first, then one line of evidence and one line of suggestion per finding. Status, severity and impact appear as words such as "Failed, high severity" or "Open", not as badges, pills, chips, hashtags or bracketed labels.
+Every workflow keeps reports short and visual: headline numbers and charts first, then one line of evidence and one line of suggestion per finding. Status, severity and impact appear as words such as "Failed, high severity" or "Open", not as badges, pills, chips, hashtags or bracketed labels. Each report ends with a source line naming the skill and linking to the [CloudSkills repository](https://github.com/jahmed-cloud/CloudSkills).
 
 ## Chat with CloudSkills
 

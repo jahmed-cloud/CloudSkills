@@ -67,7 +67,7 @@ Open chat in your application folder. Type `/cloudskills`, a command and your re
 | `report board` | Produces a standalone HTML brief for an Architecture Board from the recorded design. | `board/` in the design run folder |
 | `help` | Lists the commands with an example of each. | Nothing |
 
-No command deploys, changes or deletes anything in Azure. Reports lead with headline numbers and charts, then give each finding one line of evidence and one line of suggestion. Status, severity and impact are plain words, such as "Failed, high severity" or "Open", rather than badges or tags.
+No command deploys, changes or deletes anything in Azure. Reports lead with headline numbers and charts, then give each finding one line of evidence and one line of suggestion. Status, severity and impact are plain words, such as "Failed, high severity" or "Open", rather than badges or tags. Each report ends by naming CloudSkills as its source, with a link to this repository.
 
 ### Design a service
 

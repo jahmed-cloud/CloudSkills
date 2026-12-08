@@ -17,6 +17,10 @@ async function sources(folder) {
 test('package commands exist, start with a Node shebang and ship in the package', async () => {
   assert.equal(pkg.private, undefined);
   assert.deepEqual(Object.keys(pkg.bin).sort(), ['cloudskills', 'cloudskills-install', 'cloudskills-mcp']);
+  // Reports link to the repository named in package.json.
+  const { projectUrl } = await import('../src/core/project.js');
+  assert.equal(pkg.repository.url, `git+${projectUrl}.git`);
+  assert.ok(pkg.homepage.startsWith(projectUrl));
   // A CRLF shebang breaks the command on macOS and Linux, so .gitattributes keeps each command file LF.
   const attributes = await readFile('.gitattributes', 'utf8');
   for (const target of Object.values(pkg.bin)) {

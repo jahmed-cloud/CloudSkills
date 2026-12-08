@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { projectLabel, projectUrl } from '../project.js';
 
 // Script-free chart pieces for the standalone reports, styled by report.css. Every value is also
 // printed as text, and colors carry no meaning on their own: each part is named in a legend or label.
@@ -14,6 +15,9 @@ export function firstSentence(text) {
   for (let match = end.exec(value); match; match = end.exec(value)) if (match.index >= 24) return value.slice(0, match.index + 1);
   return value;
 }
+
+/** A link to the CloudSkills repository, shown as its address so it survives printing. */
+export const sourceLink = `<a href="${projectUrl}" rel="noreferrer noopener">${projectLabel}</a>`;
 
 /** A standalone page with the shared stylesheet and a script-free content security policy. */
 export function page(title, body) {

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { budgetBar, escape, firstSentence, page, riskGrid, segmentedBar, statTiles } from './charts.js';
+import { budgetBar, escape, firstSentence, page, riskGrid, segmentedBar, sourceLink, statTiles } from './charts.js';
 
 const text = (max = 2000) => z.string().trim().min(1).max(max);
 const optional = (max = 2000) => z.string().trim().max(max).optional();
@@ -139,5 +139,5 @@ export function boardBrief(input) {
   ].join('');
 
   return page(`Architecture Board brief: ${p.workload}`, `<header><div><p class="kind">Architecture Board brief</p><h1>${escape(p.workload)}</h1></div>${metadata.length ? `<dl class="meta">${metadata.map(([k, v]) => `<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl>` : ''}</header>
-<p class="lede">${escape(p.summary)}</p>${ask}${tiles}${charts}${body}<footer class="page-footer">Prepared with CloudSkills from the recorded design. Not an approval.</footer>`);
+<p class="lede">${escape(p.summary)}</p>${ask}${tiles}${charts}${body}<footer class="page-footer">Prepared with CloudSkills from the recorded design: ${sourceLink}. Not an approval.</footer>`);
 }
