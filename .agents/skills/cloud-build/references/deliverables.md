@@ -2,6 +2,8 @@
 
 Use a subfolder of the user's selected working directory, such as `services/<workload>/<run>/`. Keep files concise and specific to the chosen service; do not create empty deliverables for unsupported features.
 
+Write every deliverable in plain sentences and tables. State status and severity as words, such as "Pending" or "Failed". Do not use tag-style labels: no badges, pills, chips, colored labels, hashtags, bracketed markers such as [PASS], emoji status icons or inline HTML in Markdown.
+
 ```text
 services/<workload>/<run>/
   requirements.md

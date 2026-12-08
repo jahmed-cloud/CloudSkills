@@ -7,9 +7,64 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prompt = 'Use the cloudskills skill to design Azure infrastructure for this application. Read the project profile, repository and relevant Azure Policy evidence first. Ask me one unresolved decision at a time. Record decisions under services and use cloud-build to generate reviewable Terraform or Azure PowerShell after the design is ready.';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const skillNames = ['cloud-build', 'cloudskills', 'architecture-board'];
+// Where each client discovers project skills and its project MCP configuration.
+const clients = {
+  copilot: { name: 'VS Code with GitHub Copilot', command: 'code', skills: ['.github', 'skills'], config: ['.mcp.json'] },
+  claude: { name: 'Claude Code', command: 'claude', skills: ['.claude', 'skills'], config: ['.mcp.json'] },
+  cursor: { name: 'Cursor', command: 'cursor', skills: ['.agents', 'skills'], config: ['.cursor', 'mcp.json'] },
+  codex: { name: 'Codex', command: 'codex', skills: ['.agents', 'skills'], config: ['.codex', 'config.toml'] },
+};
 
 function powershell(script, options = {}) {
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script], options);
+}
+
+function pickClient() {
+  if (process.platform !== 'win32') throw new Error('Supply --client on this system.');
+  const options = Object.entries(clients).map(([id, { name }]) => `${id}=${name}`).join(';');
+  return powershell(`
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName System.Windows.Forms
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = 'CloudSkills'
+    $form.FormBorderStyle = 'FixedDialog'
+    $form.StartPosition = 'CenterScreen'
+    $form.MinimizeBox = $false
+    $form.MaximizeBox = $false
+    $form.AutoSize = $true
+    $form.AutoSizeMode = 'GrowAndShrink'
+    $form.Padding = New-Object System.Windows.Forms.Padding(16)
+    $layout = New-Object System.Windows.Forms.FlowLayoutPanel
+    $layout.FlowDirection = 'TopDown'
+    $layout.AutoSize = $true
+    $label = New-Object System.Windows.Forms.Label
+    $label.Text = 'Choose the AI client you use in your application folder.'
+    $label.AutoSize = $true
+    $layout.Controls.Add($label)
+    $buttons = @()
+    foreach ($option in $env:CLOUDSKILLS_CLIENTS.Split(';')) {
+      $id, $name = $option.Split('=', 2)
+      $radio = New-Object System.Windows.Forms.RadioButton
+      $radio.Text = $name
+      $radio.Tag = $id
+      $radio.AutoSize = $true
+      $radio.Checked = $buttons.Count -eq 0
+      $buttons += $radio
+      $layout.Controls.Add($radio)
+    }
+    $ok = New-Object System.Windows.Forms.Button
+    $ok.Text = 'Continue'
+    $ok.DialogResult = [System.Windows.Forms.DialogResult]::OK
+    $layout.Controls.Add($ok)
+    $form.AcceptButton = $ok
+    $form.Controls.Add($layout)
+    try {
+      if ($form.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
+        [Console]::Write(($buttons | Where-Object Checked | Select-Object -First 1).Tag)
+      }
+    } finally { $form.Dispose() }
+  `, { encoding: 'utf8', windowsHide: true, env: { ...process.env, CLOUDSKILLS_CLIENTS: options } }).trim();
 }
 
 function pickWorkspace() {
@@ -128,8 +183,50 @@ function serverConfiguration(subscriptions) {
 
 function isObject(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 
-async function prepareConfiguration(workspace, subscriptions) {
-  const path = join(workspace, '.mcp.json');
+const tomlString = value => JSON.stringify(value).replace(/\x7f/g, '\\u007f');
+function tomlServer(subscriptions) {
+  const { command, args, env } = serverConfiguration(subscriptions);
+  return [
+    '[mcp_servers.cloudskills]',
+    `command = ${tomlString(command)}`,
+    `args = [${args.map(tomlString).join(', ')}]`,
+    `env = { AZURE_SUBSCRIPTIONS = ${tomlString(env.AZURE_SUBSCRIPTIONS)}, POLICY_DATABASE = ${tomlString(env.POLICY_DATABASE)} }`,
+  ].join('\n');
+}
+
+// Codex reads TOML. Manage only a [mcp_servers.cloudskills] table that this installer wrote, and leave the rest untouched.
+async function prepareTomlConfiguration(path, subscriptions) {
+  const original = await readWorkspaceFile(path);
+  const text = (original ?? '').replace(/^\uFEFF/, '');
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const header = /^\s*\[\s*mcp_servers\s*\.\s*(?:cloudskills|"cloudskills")\s*\]\s*(?:#.*)?$/;
+  const start = lines.findIndex(line => header.test(line));
+  let end = start + 1;
+  while (start >= 0 && end < lines.length && !/^\s*\[/.test(lines[end])) end++;
+  const outside = start < 0 ? lines : [...lines.slice(0, start), ...lines.slice(end)];
+  if (outside.some(line => /^\s*\[\s*mcp_servers\s*\.\s*"?cloudskills"?\s*[.\]]/.test(line) || /^\s*"?cloudskills"?\s*=/.test(line))) {
+    throw new Error(`CloudSkills MCP has a custom configuration in ${path}. Update its subscription allowlist directly.`);
+  }
+  if (start >= 0) {
+    const block = lines.slice(start, end).join('\n').trimEnd();
+    const previous = /AZURE_SUBSCRIPTIONS = ("(?:[^"\\]|\\.)*")/.exec(block)?.[1];
+    if (!previous || block !== tomlServer(JSON.parse(previous))) {
+      throw new Error(`CloudSkills MCP has a custom configuration in ${path}. Update its subscription allowlist directly.`);
+    }
+    if (subscriptions === undefined || block === tomlServer(subscriptions)) return;
+    const blank = lines.slice(start, end).length - block.split('\n').length;
+    lines.splice(start, end - start, ...tomlServer(subscriptions).split('\n'), ...Array(blank).fill(''));
+    return { path, original, content: lines.join(eol) };
+  }
+  const prefix = text.trim() ? `${text.replace(/\s*$/, '')}${eol}${eol}` : '';
+  return { path, original, content: `${prefix}${tomlServer(subscriptions ?? '').split('\n').join(eol)}${eol}` };
+}
+
+async function prepareConfiguration(workspace, subscriptions, client) {
+  const directory = client.config.length > 1 ? await workspaceDirectory(workspace, client.config.slice(0, -1)) : workspace;
+  const path = join(directory, client.config.at(-1));
+  if (path.endsWith('.toml')) return prepareTomlConfiguration(path, subscriptions);
   const original = await readWorkspaceFile(path);
   let config;
   try { config = original === undefined ? {} : JSON.parse(original.replace(/^\uFEFF/, '')); }
@@ -202,56 +299,47 @@ async function ensureDependencies() {
   }
 }
 
-function openCopilot(workspace) {
-  const options = { cwd: workspace, stdio: ['pipe', 'inherit', 'inherit'] };
-  if (process.platform === 'win32') {
-    // Use the installed VS Code CLI shim, including version-specific Electron paths.
-    powershell(`
-      $ErrorActionPreference = 'Stop'
-      $cli = Get-Command code -CommandType Application -ErrorAction Stop | Select-Object -First 1
-      $prompt = [Console]::In.ReadToEnd()
-      & $cli.Source chat --mode agent $prompt
-      exit $LASTEXITCODE
-    `, { ...options, input: prompt });
-  } else {
-    execFileSync('code', ['chat', '--mode', 'agent', prompt], options);
-  }
-}
-
-function openClaude(workspace) {
+function openClient(id, workspace) {
+  const { command } = clients[id];
+  // Copilot opens an agent chat, Claude Code and Codex take the prompt as their first argument, and Cursor opens the folder.
+  const args = { copilot: ['chat', '--mode', 'agent', prompt], claude: [prompt], codex: [prompt], cursor: ['.'] }[id];
   const options = { cwd: workspace, stdio: 'inherit' };
   if (process.platform === 'win32') {
+    // Resolve the installed CLI shim and pass arguments through the environment to avoid shell quoting.
     powershell(`
       $ErrorActionPreference = 'Stop'
-      $cli = Get-Command claude -CommandType Application -ErrorAction Stop | Select-Object -First 1
-      & $cli.Source $env:CLOUDSKILLS_START_PROMPT
+      $cli = Get-Command $env:CLOUDSKILLS_CLIENT -CommandType Application -ErrorAction Stop | Select-Object -First 1
+      $arguments = @($env:CLOUDSKILLS_ARGUMENTS | ConvertFrom-Json)
+      & $cli.Source @arguments
       exit $LASTEXITCODE
-    `, { ...options, env: { ...process.env, CLOUDSKILLS_START_PROMPT: prompt } });
+    `, { ...options, env: { ...process.env, CLOUDSKILLS_CLIENT: command, CLOUDSKILLS_ARGUMENTS: JSON.stringify(args) } });
   } else {
-    execFileSync('claude', [prompt], options);
+    execFileSync(command, args, options);
   }
 }
 
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { pick: { type: 'boolean' }, 'install-only': { type: 'boolean' }, subscriptions: { type: 'string' }, client: { type: 'string', default: 'copilot' } },
+    options: { pick: { type: 'boolean' }, 'install-only': { type: 'boolean' }, subscriptions: { type: 'string' }, client: { type: 'string' } },
   });
-  if (positionals.length + Number(Boolean(values.pick)) !== 1 || !['copilot', 'claude'].includes(values.client)) {
-    throw new Error('Usage: node scripts/start-cloud-build.js [--client copilot|claude] [--subscriptions UUID[,UUID]] [--install-only] <application-folder>');
+  if (positionals.length + Number(Boolean(values.pick)) !== 1 || (values.client !== undefined && !Object.hasOwn(clients, values.client))) {
+    throw new Error(`Usage: node scripts/start-cloud-build.js [--client ${Object.keys(clients).join('|')}] [--subscriptions UUID[,UUID]] [--install-only] <application-folder>`);
   }
-  const selected = values.pick ? pickWorkspace() : positionals[0];
+  const clientId = values.client ?? (values.pick ? pickClient() : 'copilot');
+  const selected = clientId && (values.pick ? pickWorkspace() : positionals[0]);
   if (selected) {
+    const client = clients[clientId];
     const workspace = await realpath(resolve(selected));
     if (!(await lstat(workspace)).isDirectory()) throw new Error('Choose an application folder.');
     const subscriptions = subscriptionList(values.subscriptions ?? (values.pick ? pickSubscriptions() : undefined));
-    const config = await prepareConfiguration(workspace, subscriptions);
-    const skillParent = await workspaceDirectory(workspace, [values.client === 'claude' ? '.claude' : '.github', 'skills']);
+    const config = await prepareConfiguration(workspace, subscriptions, client);
+    const skillParent = await workspaceDirectory(workspace, client.skills);
     const profileDirectory = await workspaceDirectory(workspace, ['.cloudskills']);
     const profile = join(profileDirectory, 'profile.json');
     const profileExists = (await readWorkspaceFile(profile)) !== undefined;
     const skills = [];
-    for (const name of ['cloud-build', 'cloudskills']) {
+    for (const name of skillNames) {
       const source = join(root, '.agents', 'skills', name);
       const destination = join(skillParent, name);
       if (!(await existingInstallation(source, destination))) skills.push({ source, destination });
@@ -265,17 +353,17 @@ try {
       catch (error) { if (error.code !== 'EEXIST') throw error; }
     }
     await saveConfiguration(workspace, config);
-    console.log(`CloudSkills and Cloud Build are installed in ${skillParent}`);
+    console.log(`CloudSkills skills for ${client.name} are installed in ${skillParent}`);
+    console.log(`MCP server configuration: ${join(workspace, ...client.config)}`);
     console.log(`Project preferences: ${profile}`);
+    if (clientId === 'codex') console.log('Codex reads .codex/config.toml only in trusted projects. Trust this folder when Codex asks.');
     if (!values['install-only']) {
-      const claude = values.client === 'claude';
       try {
-        if (claude) openClaude(workspace);
-        else openCopilot(workspace);
+        openClient(clientId, workspace);
       } catch {
-        const client = claude ? 'Claude Code' : 'VS Code with Copilot';
-        throw new Error(`CloudSkills is installed. Open the selected folder in ${client} and run /cloudskills. Check that the ${claude ? 'claude' : 'code'} command is on PATH.`);
+        throw new Error(`CloudSkills is installed. Open the selected folder in ${client.name} and use the cloudskills skill. Check that the ${client.command} command is on PATH.`);
       }
+      if (clientId === 'cursor') console.log(`In Cursor Agent chat, ask: ${prompt}`);
     }
   }
 } catch (error) {

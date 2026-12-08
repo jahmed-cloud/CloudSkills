@@ -2,7 +2,7 @@
 
 CloudSkills provides two independently configured capabilities: **skills** describe repeatable workflows; **MCP tools** collect evidence, evaluate supported controls and generate artifacts. Connect the MCP server and enable the relevant skill in your client. Installing one does not automatically configure the other.
 
-CloudSkills provides 15 workflows and 23 MCP tools for compatible clients. Azure is the implemented provider. AWS and GCP support is planned.
+CloudSkills provides 16 workflows and 24 MCP tools for compatible clients. Azure is the implemented provider. AWS and GCP support is planned.
 
 For an infrastructure design interview, use the following prompt in the application workspace:
 
@@ -18,6 +18,7 @@ The agent starts or updates a Markdown design document in the application worksp
 | GitHub Copilot in Visual Studio | `.agents/skills/` is supported in versions with Agent Skills | Add through the tool picker, or `.vs/mcp.json` with `servers` | MCP: VS 2022 17.14+ / VS 2026. Native skills: VS 2026 18.5+. |
 | Claude Code | Copy desired complete folders to `.claude/skills/` | `claude mcp add` or project `.mcp.json` with `mcpServers` | Invoke `/cloudskills <request>`, another workflow such as `/cloud-build`, or name the skill in chat. |
 | Cursor | `.agents/skills/` is supported | `.cursor/mcp.json` with `mcpServers` | Enable the server in Customize/MCP and select the skill through `/` or name it. |
+| Codex | `.agents/skills/` is supported | `.codex/config.toml` with `[mcp_servers.cloudskills]`, read only in trusted projects | Invoke `$cloudskills` or name the skill. |
 | Another MCP/Agent Skills client | Follow that client's documented discovery path | Its STDIO or Streamable HTTP configuration | MCP support alone does not establish automatic skill discovery. |
 
 Sources: [VS Code skills](https://code.visualstudio.com/docs/agent-customization/agent-skills), [VS Code MCP formats](https://code.visualstudio.com/docs/agents/reference/mcp-configuration), [Visual Studio skills](https://learn.microsoft.com/en-us/visualstudio/ide/copilot-agent-skills), [Visual Studio MCP](https://learn.microsoft.com/en-us/visualstudio/ide/mcp-servers), [Claude Code skills](https://code.claude.com/docs/en/skills), [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Cursor skills](https://cursor.com/docs/skills), [Cursor MCP](https://cursor.com/docs/mcp).
@@ -118,6 +119,23 @@ Create `.cursor/mcp.json` with `mcpServers`, replace the paths and UUID, then en
 ```
 
 Use the server/tools list to verify connection before a live review. Cursor supports STDIO and Streamable HTTP; its remote/cloud configuration is separate from local settings. [Cursor MCP configuration](https://cursor.com/docs/mcp).
+
+For an application folder, run the installer with `-Client cursor` in PowerShell or `--client cursor` with Node. It copies the service-design skills into the application's `.agents/skills/`, adds the CloudSkills entry to `.cursor/mcp.json` and opens the folder in Cursor. It also prints the prompt to start the interview in Agent chat.
+
+## Codex
+
+For an application folder, run the installer with `-Client codex` in PowerShell or `--client codex` with Node. It copies the service-design skills into `.agents/skills/` and adds a `[mcp_servers.cloudskills]` table to the project's `.codex/config.toml`, keeping the rest of that file as it is. Codex reads project configuration only for trusted projects, so trust the folder when Codex asks. The installer then starts Codex in the folder with the interview prompt. Invoke a workflow with `$cloudskills` or name it in the request. [Codex skills](https://developers.openai.com/codex/skills) · [Codex MCP configuration](https://developers.openai.com/codex/mcp)
+
+To configure Codex by hand, add this table to `.codex/config.toml` in the project or to `~/.codex/config.toml`. Replace the paths and UUID:
+
+```toml
+[mcp_servers.cloudskills]
+command = "node"
+args = ["C:/path/to/CloudSkills/src/server.js"]
+env = { AZURE_SUBSCRIPTIONS = "YOUR_SUBSCRIPTION_UUID", POLICY_DATABASE = "C:/path/to/CloudSkills/knowledge/organization/policies.db" }
+```
+
+The installer changes this table on later runs only if it still matches what the installer wrote. Edit a customized table directly.
 
 ## First successful interaction
 

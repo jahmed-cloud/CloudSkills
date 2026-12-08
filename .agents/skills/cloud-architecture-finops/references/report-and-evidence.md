@@ -67,6 +67,8 @@ Use stable finding IDs across the narrative, JSON and action register. Each find
 
 Prioritize using evidenced impact and implementation constraints. An approved exception should retain its scope and expiry where supplied.
 
+Write each status, severity and confidence as a plain word in the sentence or table cell, for example "Observed, high severity, medium confidence". Do not render them as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH], emoji icons or inline HTML.
+
 ### 3. Cost Drivers
 
 Honor the user's requested period. Otherwise use the latest complete calendar month as the primary baseline, the preceding two complete months for comparison, and month-to-date as a separately labeled partial period, subject to available data. State exact boundaries, timezone, cost basis and currency. Do not compare a partial month directly with an entire prior month as a growth percentage.

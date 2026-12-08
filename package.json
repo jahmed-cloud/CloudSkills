@@ -12,6 +12,7 @@
     "start:http": "node src/server.js --transport http",
     "audit": "node src/cli/index.js audit",
     "demo": "node src/cli/index.js audit --input examples/subscription.json --output reports/demo",
+    "board-report": "node src/cli/index.js board",
     "test": "node --test",
     "check": "node scripts/check.js",
     "typecheck": "tsc --noEmit"

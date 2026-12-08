@@ -2,11 +2,11 @@
 
 ## Start from Windows with VS Code Copilot
 
-Double-click `Start-CloudBuild.cmd` in your local CloudSkills checkout and select the application folder. Enter the Azure subscription UUIDs to allow. Leaving the field blank starts a fresh installation offline and preserves the allowlist on an existing installation. The launcher copies both complete skills into `.github/skills/`, registers CloudSkills in the application's `.mcp.json`, creates `.cloudskills/profile.json` if missing, and opens the design interview in Copilot Agent chat. Approve or enable the workspace MCP server if the client prompts. [VS Code chat command](https://code.visualstudio.com/docs/configure/command-line#_start-chat-from-the-command-line) · [Copilot workspace MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
+Double-click `Install-CloudSkills.cmd` in your local CloudSkills checkout. `Start-CloudBuild.cmd` opens the same installer. Choose your AI client, then select the application folder. Enter the Azure subscription UUIDs to allow. Leaving the field blank starts a fresh installation offline and preserves the allowlist on an existing installation. For Copilot, the launcher copies the `cloudskills`, `cloud-build` and `architecture-board` skills into `.github/skills/`, registers CloudSkills in the application's `.mcp.json`, creates `.cloudskills/profile.json` if missing, and opens the design interview in Copilot Agent chat. Approve or enable the workspace MCP server if the client prompts. [VS Code chat command](https://code.visualstudio.com/docs/configure/command-line#_start-chat-from-the-command-line) · [Copilot workspace MCP configuration](https://code.visualstudio.com/docs/agents/reference/mcp-configuration)
 
 Use Node.js 24, npm, and VS Code with Copilot and the `code` command available. On first run, npm installs dependencies from the lockfile when needed. A live Azure session still needs an authenticated identity in the environment running MCP, for example an existing `az login`. The installer takes the subscription allowlist and writes local runtime paths into `.mcp.json`. Keep machine-specific config and private profile values out of shared commits.
 
-You can also run the launcher from the CloudSkills checkout. Use `--client claude` to copy the skills into `.claude/skills/` and open Claude Code. Add `--install-only` to prepare the workspace without opening chat.
+You can also run the launcher from the CloudSkills checkout. Use `--client claude` to copy the skills into `.claude/skills/` and open Claude Code. Use `--client cursor` or `--client codex` to copy them into `.agents/skills/` and register the server in `.cursor/mcp.json` or `.codex/config.toml`. Add `--install-only` to prepare the workspace without opening chat.
 
 ```powershell
 node scripts/start-cloud-build.js 'C:\src\my-application'
@@ -33,6 +33,7 @@ Use the saved run directory to resume. CloudSkills reviews the existing decision
 | --- | --- | --- |
 | GitHub Copilot in VS Code | `.github/skills/cloud-build/` | `/cloud-build`, or select the skill from the chat menu |
 | Claude Code | `.claude/skills/cloud-build/` | `/cloud-build` |
+| Cursor | `.agents/skills/cloud-build/` | `/cloud-build`, or name the skill |
 | Codex | `.agents/skills/cloud-build/` | `$cloud-build` |
 
 Use the current folder directly if the client already discovers it. For other clients or troubleshooting, see the [client setup guide](CLIENTS.md). [VS Code agent skills](https://code.visualstudio.com/docs/agent-customization/agent-skills) · [Claude Code skills](https://code.claude.com/docs/en/skills)

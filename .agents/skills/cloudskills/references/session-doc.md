@@ -19,7 +19,7 @@ The current state of the service. Rewrite it in place after every answer.
 # <Workload> requirements
 
 Request: <the user's request, in their words>
-Status: interviewing | ready for build | paused
+Status: interviewing | ready for build | built | paused
 Subscription: <name> (<UUID or "not yet chosen">)
 Started: <UTC timestamp>  Updated: <UTC timestamp>
 
@@ -78,5 +78,7 @@ One row per constraint that applies to the service. Record the queried scope, co
 ```
 
 Status values: `satisfied by design`, `conflict`, `exception needed`, `unknown`. A conflict is never resolved by assuming an exception: record the options and who can grant one.
+
+Write status values as plain words in the table cell or the `Status:` line, exactly as listed above. Do not use tag-style labels: no badges, pills, chips, colored labels, hashtags, bracketed markers such as [OPEN], emoji status icons or inline HTML in Markdown.
 
 Do not store secrets, tokens, connection strings, or more resource detail than the decisions need.

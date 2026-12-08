@@ -1,9 +1,2 @@
 @echo off
-setlocal
-node "%~dp0scripts\start-cloud-build.js" --pick
-if errorlevel 1 (
-    echo.
-    echo CloudSkills could not start. See the message above.
-    pause
-    exit /b 1
-)
+"%~dp0Install-CloudSkills.cmd" %*

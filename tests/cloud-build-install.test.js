@@ -36,6 +36,14 @@ test('CloudSkills installer adds both skills, profile and MCP while preserving e
     const claude = install('--client', 'claude');
     assert.equal(claude.status, 0, claude.stderr);
     assert.match(await readFile(join(application, '.claude', 'skills', 'cloudskills', 'SKILL.md'), 'utf8'), /^name: cloudskills$/m);
+    assert.match(await readFile(join(application, '.claude', 'skills', 'architecture-board', 'SKILL.md'), 'utf8'), /^name: architecture-board$/m);
+    const cursor = install('--client', 'cursor');
+    assert.equal(cursor.status, 0, cursor.stderr);
+    assert.match(await readFile(join(application, '.agents', 'skills', 'cloud-build', 'SKILL.md'), 'utf8'), /^name: cloud-build$/m);
+    const cursorServer = JSON.parse(await readFile(join(application, '.cursor', 'mcp.json'), 'utf8')).mcpServers.cloudskills;
+    assert.equal(cursorServer.command, process.execPath);
+    assert.equal(cursorServer.env.AZURE_SUBSCRIPTIONS, '');
+    assert.equal(install('--client', 'unknown').status, 1);
     const offline = install('--subscriptions=');
     assert.equal(offline.status, 0, offline.stderr);
     const connection = JSON.parse(await readFile(mcpPath, 'utf8')).mcpServers.cloudskills;
@@ -81,6 +89,44 @@ test('Cloud Build passes the interview prompt to the VS Code CLI from the select
     assert.match(args, /chat\s+--mode\s+agent/);
     assert.match(args, /Use the cloudskills skill/);
     assert.match(args, /Azure Policy evidence/);
+  } finally {
+    await rm(application, { recursive: true, force: true });
+  }
+});
+
+test('Codex installation adds a managed TOML server table and preserves the rest of the project config', async () => {
+  const application = await mkdtemp(join(tmpdir(), 'cloud-build codex '));
+  const subscription = '00000000-0000-0000-0000-000000000002';
+  const install = (...args) => spawnSync(process.execPath, ['scripts/start-cloud-build.js', '--install-only', '--client', 'codex', ...args, application], { encoding: 'utf8' });
+  const path = join(application, '.codex', 'config.toml');
+  const existing = 'model = "gpt-5"\r\n\r\n[mcp_servers.other]\r\ncommand = "other-server"\r\n';
+  const server = text => /^\[mcp_servers\.cloudskills\]\r\n((?:[^\[\r\n].*\r\n)+)/m.exec(text)?.[1] ?? '';
+  try {
+    await mkdir(join(application, '.codex'));
+    await writeFile(path, existing);
+    const first = install('--subscriptions', subscription);
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /trusted projects/);
+    assert.match(await readFile(join(application, '.agents', 'skills', 'architecture-board', 'SKILL.md'), 'utf8'), /^name: architecture-board$/m);
+    const written = await readFile(path, 'utf8');
+    assert.ok(written.startsWith(existing), 'existing settings and line endings stay in place');
+    assert.ok(!/[^\r]\n/.test(written), 'CRLF line endings are preserved');
+    const block = server(written);
+    assert.equal(JSON.parse(/^command = (.+)$/m.exec(block)[1]), process.execPath);
+    assert.match(JSON.parse(/^args = \[(.+)\]$/m.exec(block)[1]), /src[\\/]server\.js$/);
+    assert.match(block, new RegExp(`AZURE_SUBSCRIPTIONS = "${subscription}"`));
+    assert.equal(install().status, 0);
+    assert.equal(await readFile(path, 'utf8'), written);
+    const offline = install('--subscriptions=');
+    assert.equal(offline.status, 0, offline.stderr);
+    assert.match(server(await readFile(path, 'utf8')), /AZURE_SUBSCRIPTIONS = ""/);
+    const custom = (await readFile(path, 'utf8')).replace(`command = ${JSON.stringify(process.execPath)}`, 'command = "node"');
+    assert.notEqual(custom, await readFile(path, 'utf8'));
+    await writeFile(path, custom);
+    const refused = install('--subscriptions', subscription);
+    assert.equal(refused.status, 1);
+    assert.match(refused.stderr, /custom configuration/);
+    assert.equal(await readFile(path, 'utf8'), custom);
   } finally {
     await rm(application, { recursive: true, force: true });
   }

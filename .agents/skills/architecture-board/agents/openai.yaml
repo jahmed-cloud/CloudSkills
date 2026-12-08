@@ -1,0 +1,4 @@
+interface:
+  display_name: "Architecture Board brief"
+  short_description: "Prepare a standalone HTML brief for an Architecture Board from the recorded design"
+  default_prompt: "Use $architecture-board to prepare a standalone HTML brief for the Architecture Board from our workload description and recorded decisions."

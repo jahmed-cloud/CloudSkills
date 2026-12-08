@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { compare, controlSchema } from '../policy/engine.js';
 import { diagram } from '../diagrams/index.js';
 import { htmlReport, jsonReport, reportSchema } from '../reporting/index.js';
+import { boardBrief, boardProposal, boardProposalSchema } from '../reporting/board.js';
 import { snapshotInput, pagination, page, resolveSnapshot } from './schemas.js';
 import { toolFactory } from './tool.js';
 
@@ -26,4 +27,8 @@ export function registerTools(server, { registry, store }) {
     if (!report) { const data = await resolveSnapshot(registry, a); report = data.provider.review(data.snapshot); }
     return { filename: `architecture-report.${format}`, mimeType: format === 'html' ? 'text/html' : 'application/json', content: format === 'html' ? htmlReport(report) : jsonReport(report) };
   }, { remote: true });
+  tool('generate_board_brief', 'Return a standalone HTML Architecture Board brief from a workload proposal built from the recorded requirements, decisions, policy review, risks and cost estimate. Lists unresolved items. It does not approve the design.', { proposal: boardProposalSchema }, a => {
+    const { readiness, contentHash } = boardProposal(a.proposal);
+    return { filename: 'board-brief.html', mimeType: 'text/html', content: boardBrief(a.proposal), unresolved: readiness.unresolved, contentHash };
+  });
 }

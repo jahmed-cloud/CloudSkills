@@ -3,7 +3,10 @@ import { readFile, mkdir, open, lstat, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 
 // Keep help and argument errors fast: provider, report and SDK modules load only for a run.
-const usage = 'Usage: npm run audit -- (--input snapshot.json | --subscription UUID[,UUID] | --account ID[,ID]) [--provider azure] [--output reports/audit] [--policy controls.json] [--assessment] [--refresh] [--fail-on-findings]';
+const usage = [
+  'Usage: npm run audit -- (--input snapshot.json | --subscription UUID[,UUID] | --account ID[,ID]) [--provider azure] [--output reports/audit] [--policy controls.json] [--assessment] [--refresh] [--fail-on-findings]',
+  '       npm run board-report -- --input proposal.json [--output reports/board-review]',
+].join('\n');
 
 async function writeBundle(output, artifacts) {
   await mkdir(output, { recursive: true });
@@ -37,15 +40,27 @@ async function writeBundle(output, artifacts) {
 try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     input: { type: 'string' }, subscription: { type: 'string' }, account: { type: 'string' },
-    provider: { type: 'string' }, output: { type: 'string', default: 'reports/audit' },
+    provider: { type: 'string' }, output: { type: 'string' },
     policy: { type: 'string' }, assessment: { type: 'boolean', default: false }, refresh: { type: 'boolean', default: false },
     'fail-on-findings': { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   } });
   if (values.help) {
     console.log(usage);
+  } else if (positionals.length === 1 && positionals[0] === 'board') {
+    if (!values.input || values.subscription || values.account) throw new Error('Use board with --input proposal.json; see --help');
+    const { boardBrief, boardProposal } = await import('../core/reporting/board.js');
+    let input;
+    try { input = JSON.parse(await readFile(values.input, 'utf8')); }
+    catch (error) { throw new Error(error.code === 'ENOENT' ? `Proposal not found: ${values.input}` : `Proposal is not valid JSON: ${values.input}`); }
+    let brief;
+    try { brief = boardProposal(input); }
+    catch (error) { throw new Error(`Proposal does not match the board proposal format: ${(error.issues ?? []).map(issue => issue.path.join('.') || 'proposal').join(', ') || error.message}`); }
+    const output = resolve(values.output ?? 'reports/board-review');
+    await writeBundle(output, { 'board-brief.html': boardBrief(input), 'board-proposal.json': JSON.stringify({ ...brief.proposal, readiness: brief.readiness, contentHash: brief.contentHash }, null, 2) });
+    console.log(JSON.stringify({ output, brief: 'board-brief.html', unresolved: brief.readiness.unresolved.length, contentHash: brief.contentHash }, null, 2));
   } else {
     if (positionals.length !== 1 || positionals[0] !== 'audit' || [values.input, values.subscription, values.account].filter(Boolean).length !== 1) {
-      throw new Error('Use audit with exactly one of --input, --subscription or --account; see --help');
+      throw new Error('Use audit with exactly one of --input, --subscription or --account, or board with --input; see --help');
     }
     const { createDependencies } = await import('../bootstrap.js');
     const { registry } = createDependencies();
@@ -56,7 +71,7 @@ try {
     const [{ htmlReport, jsonReport }, { diagram }, { compare }] = await Promise.all([
       import('../core/reporting/index.js'), import('../core/diagrams/index.js'), import('../core/policy/engine.js'),
     ]);
-    const report = provider.review(snapshot); const output = resolve(values.output);
+    const report = provider.review(snapshot); const output = resolve(values.output ?? 'reports/audit');
     const artifacts = { 'report.json': jsonReport(report), 'report.html': htmlReport(report) };
     for (const kind of ['architecture', 'network', 'identity']) artifacts[`${kind}.mmd`] = diagram(snapshot, kind).mermaid;
     let policyResult;

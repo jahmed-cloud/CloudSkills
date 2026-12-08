@@ -1,0 +1,74 @@
+{
+  "schemaVersion": "1.0",
+  "workload": "Partner order tracking",
+  "summary": "A private web application that lets about 40 partner companies track their orders. It runs on App Service with a PostgreSQL Flexible Server database. Partners reach it through the existing hub Application Gateway with WAF. All names and figures in this example are synthetic.",
+  "decisionRequested": "Approve the production design so the Orders team can build it in contoso-prod and deploy after a reviewed Terraform plan.",
+  "requestedOutcome": "approve-with-conditions",
+  "preparedBy": "Orders platform team",
+  "preparedAt": "2026-11-24",
+  "environment": "Production",
+  "scope": "contoso-prod / rg-orders-prod",
+  "region": "West Europe",
+  "conditions": [
+    "The network team approves the new listener and backend pool on the shared hub gateway before deployment.",
+    "Backup retention (D-09) is decided and recorded before go-live."
+  ],
+  "requirements": [
+    { "topic": "Users", "requirement": "About 40 partner companies, up to 600 named users, mostly during EU business hours.", "source": "Product owner, confirmed" },
+    { "topic": "Availability", "requirement": "99.9% monthly availability. Recovery time 4 hours, recovery point 15 minutes.", "source": "Product owner, confirmed" },
+    { "topic": "Load", "requirement": "Peak of 50 requests per second during the morning order run.", "source": "Current partner portal logs" },
+    { "topic": "Data", "requirement": "Order and shipment data for partners. Confidential. Must stay in the EU.", "source": "Data classification register" },
+    { "topic": "Budget", "requirement": "EUR 350 per month for production.", "source": ".cloudskills/profile.json" }
+  ],
+  "architecture": {
+    "description": "Partners connect through the hub Application Gateway with WAF, which forwards traffic over a private endpoint to a Linux App Service. The app uses a managed identity to read secrets from Key Vault and to sign in to PostgreSQL with Microsoft Entra authentication. Diagnostics go to the shared Log Analytics workspace.",
+    "components": [
+      { "name": "Application Gateway WAF v2 (hub)", "purpose": "Public entry point and web application firewall for partner traffic.", "provisioning": "changed", "reference": "agw-hub-weu" },
+      { "name": "App Service plan and Linux web app", "purpose": "Hosts the partner order tracking application. Public network access disabled.", "provisioning": "new" },
+      { "name": "PostgreSQL Flexible Server", "purpose": "Stores orders and shipments. Private access through a delegated subnet.", "provisioning": "new" },
+      { "name": "Key Vault", "purpose": "Holds the partner notification API key. RBAC authorization, private endpoint.", "provisioning": "new" },
+      { "name": "Hub virtual network and private DNS zones", "purpose": "Private endpoints and name resolution for the app, database and vault.", "provisioning": "reused", "reference": "vnet-hub-weu" },
+      { "name": "Log Analytics workspace", "purpose": "Diagnostics and alerting.", "provisioning": "reused", "reference": "log-platform-weu" }
+    ]
+  },
+  "decisions": [
+    { "id": "D-01", "topic": "Region", "decision": "West Europe, with North Europe for backups.", "status": "from-evidence", "rationale": "The allowed-locations assignment permits only West Europe and North Europe." },
+    { "id": "D-02", "topic": "Hosting", "decision": "App Service, Linux, Node 22, Premium v3.", "status": "confirmed", "rationale": "The team already runs App Service and needs no container orchestration.", "alternatives": "Container Apps, which would add a container build pipeline." },
+    { "id": "D-04", "topic": "Network exposure", "decision": "Private app behind the existing hub Application Gateway with WAF.", "status": "confirmed", "rationale": "Policy denies public network access on App Service. Reusing the hub gateway avoids a new edge service.", "alternatives": "Front Door Premium with Private Link, which costs more and adds a global edge." },
+    { "id": "D-05", "topic": "Identity", "decision": "System-assigned managed identity for Key Vault and PostgreSQL access.", "status": "assumed", "rationale": "Recommendation accepted. No shared identity is needed." },
+    { "id": "D-06", "topic": "Database", "decision": "PostgreSQL Flexible Server, General Purpose, zone-redundant high availability.", "status": "confirmed", "rationale": "Meets the 15-minute recovery point and the availability target." },
+    { "id": "D-09", "topic": "Backup retention", "decision": "Not decided. 14 or 35 days.", "status": "open", "rationale": "Depends on the partner contract terms, which legal is reviewing." }
+  ],
+  "policy": [
+    { "constraint": "Allowed locations: West Europe, North Europe", "source": "Azure Policy assignment allowed-locations", "effect": "Deny", "status": "satisfied by design", "notes": "D-01" },
+    { "constraint": "App Service public network access disabled", "source": "Azure Policy assignment appsvc-private", "effect": "Deny", "status": "satisfied by design", "notes": "D-04" },
+    { "constraint": "Key Vault uses RBAC authorization", "source": "Organization control KV-02", "effect": "Audit", "status": "satisfied by design" },
+    { "constraint": "Owner tag required", "source": "Organization control TAG-01", "effect": "Audit", "status": "unknown", "notes": "The owning team has not named the owner contact yet." }
+  ],
+  "risks": [
+    { "id": "R-01", "risk": "A misconfigured listener on the shared hub gateway could affect other workloads.", "impact": "high", "likelihood": "low", "mitigation": "Network team reviews the change and applies it in a maintenance window.", "owner": "Network team" },
+    { "id": "R-02", "risk": "Morning peak exceeds the estimated 50 requests per second.", "impact": "medium", "likelihood": "medium", "mitigation": "Autoscale rule from 2 to 4 instances and a load test before go-live.", "owner": "Orders platform team" }
+  ],
+  "cost": {
+    "currency": "EUR",
+    "basis": "Illustrative monthly figures for this synthetic example, excluding data transfer and the shared hub gateway. Replace them with a Pricing Calculator estimate for your region and SKUs.",
+    "monthlyBudget": 350,
+    "items": [
+      { "item": "App Service plan, Premium v3, 2 instances", "monthly": 180 },
+      { "item": "PostgreSQL Flexible Server with zone-redundant high availability", "monthly": 120 },
+      { "item": "Key Vault, private endpoints and diagnostics", "monthly": 25 }
+    ]
+  },
+  "openQuestions": [
+    { "question": "Which backup retention do the partner contracts require?", "owner": "Legal", "blocking": false },
+    { "question": "Who is the named owner contact for the owner tag?", "owner": "Orders product owner", "blocking": false }
+  ],
+  "sources": [
+    "services/partner-orders/20261124/requirements.md",
+    "services/partner-orders/20261124/decisions.md",
+    "services/partner-orders/20261124/policy-review.md"
+  ],
+  "limitations": [
+    "Synthetic example. Policy evidence was not read from a live subscription."
+  ]
+}

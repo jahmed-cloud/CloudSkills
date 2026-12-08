@@ -1,6 +1,6 @@
 # CloudSkills agent workflows
 
-The repository ships 15 agent workflows in `.agents/skills/`. Each skill is a Markdown instruction folder rather than a separately executing service. Skills guide reasoning and call deterministic MCP tools; they do not install an MCP connection, authenticate Azure or import your organization's policy automatically.
+The repository ships 16 agent workflows in `.agents/skills/`. Each skill is a Markdown instruction folder rather than a separately executing service. Skills guide reasoning and call deterministic MCP tools; they do not install an MCP connection, authenticate Azure or import your organization's policy automatically.
 
 Current GitHub Copilot documentation supports repository `.agents/skills/`, `.github/skills/` and `.claude/skills/`. These workflows can remain in their current location. Check that your client discovers the intended skill and has the required tools enabled. The local CLI can run without an AI client. [GitHub agent skills](https://docs.github.com/en/copilot/how-tos/copilot-on-github/customize-copilot/customize-cloud-agent/add-skills), [VS Code skills](https://code.visualstudio.com/docs/agent-customization/agent-skills).
 
@@ -23,6 +23,9 @@ For client-specific installation, see [AI client setup](CLIENTS.md). Current Cur
 | terraform-generator | Generate reviewable Azure service examples and static checks |
 | architecture-diagram | Build observed architecture, network and identity graphs |
 | html-report | Produce reproducible report artifacts |
+| architecture-board | Turn the recorded design into a standalone HTML brief for an Architecture Board |
+
+Every workflow writes reports in plain sentences and tables. Status, severity and impact appear as words such as "Failed, high severity" or "Open", not as badges, pills, chips, hashtags or bracketed labels.
 
 ## Chat with CloudSkills
 
@@ -33,6 +36,8 @@ Start with what you want to build. In Claude Code or Cursor, type the skill name
 ```
 
 > Use the cloudskills skill to help me create a web app.
+
+The first word after `/cloudskills` selects a command: `design` (the default), `assess`, `build`, `report review`, `report board` or `help`. The [README](../README.md#use-it) shows each with examples and the files it writes. The rest of this section describes `design`.
 
 A session runs in four stages:
 
@@ -54,6 +59,16 @@ An illustrative exchange, using synthetic names rather than tenant output:
 > **CloudSkills:** Three constraints apply in `contoso-prod`: only West Europe and North Europe are allowed (deny), App Service public network access is denied, and an `owner` tag is required (audit). The App Service template needs an integration subnet, a private-endpoint subnet and private DNS zones. `vnet-hub-weu` already has a delegated subnet and the `privatelink.azurewebsites.net` zone. I've started `services/partner-orders/20261124/requirements.md`.
 >
 > First question: partners reach this app from the internet, but policy keeps it private. Should their traffic come through the existing Application Gateway with WAF in the hub, or through a new Front Door Premium with Private Link? I recommend the existing gateway: no new edge cost, and the network team already operates it. Front Door adds a global edge at a higher cost.
+
+## Prepare an Architecture Board brief
+
+After the interview, ask for a brief in the application folder:
+
+> Use our workload description and recorded decisions to prepare a standalone HTML brief for the Architecture Board.
+
+The architecture-board workflow reads `requirements.md`, `decisions.md` and `policy-review.md` from the run folder, plus `design.md` and the deployment checklist when cloud-build has written them. It builds a proposal that keeps every recorded status as it is, then calls `generate_board_brief`. The brief covers the decision requested, a summary, the requirements, the architecture, each decision, the policy constraints, the risks, the cost estimate against the budget and the open questions. It lists the items the board must resolve: open decisions, policy constraints that are not satisfied, blocking questions and an estimate above budget. When the team asks for approval while such items remain, the brief says so.
+
+The workflow saves `board-brief.html` and `board-proposal.json` in a `board/` folder inside the run folder. It quotes a cost only from a recorded estimate. The brief is not an approval and does not prove compliance. To see an example offline, run `npm run board-report -- --input examples/board-proposal.json --output reports/board-review` from the CloudSkills folder. [Proposal format](../.agents/skills/architecture-board/references/proposal-format.md)
 
 ## Cloud Architecture and FinOps assessment
 
