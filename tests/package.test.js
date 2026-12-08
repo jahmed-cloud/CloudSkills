@@ -17,9 +17,12 @@ async function sources(folder) {
 test('package commands exist, start with a Node shebang and ship in the package', async () => {
   assert.equal(pkg.private, undefined);
   assert.deepEqual(Object.keys(pkg.bin).sort(), ['cloudskills', 'cloudskills-install', 'cloudskills-mcp']);
+  // A CRLF shebang breaks the command on macOS and Linux, so .gitattributes keeps each command file LF.
+  const attributes = await readFile('.gitattributes', 'utf8');
   for (const target of Object.values(pkg.bin)) {
     assert.ok(shipped(target), `${target} is in files`);
-    assert.match(await readFile(target, 'utf8'), /^#!\/usr\/bin\/env node\n/);
+    assert.match(attributes, new RegExp(`^${target.replace(/\./g, '\\.')} text eol=lf$`, 'm'), `.gitattributes keeps ${target} LF`);
+    assert.match(await readFile(target, 'utf8'), /^#!\/usr\/bin\/env node\n/, `${target} starts with an LF shebang line`);
   }
   for (const path of ['src/server.js', '.agents/skills/cloudskills/SKILL.md', 'examples/cloudskills-profile.json', 'mcp/server/index.js']) assert.ok(shipped(path), `${path} is in files`);
   assert.ok(!shipped('tests/package.test.js') && !shipped('reports/demo/report.html'));

@@ -1,0 +1,6 @@
+# The npm package commands start with "#!/usr/bin/env node". Keep them LF in every checkout,
+# so a package packed on Windows still runs on macOS and Linux, where a CRLF line ending
+# would make env look for a program named "node\r".
+src/cli/index.js text eol=lf
+src/server.js text eol=lf
+scripts/start-cloud-build.js text eol=lf
