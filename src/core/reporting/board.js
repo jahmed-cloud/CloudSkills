@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { budgetBar, escape, firstSentence, page, riskGrid, segmentedBar, statTiles } from './charts.js';
 
-const css = readFileSync(new URL('./board.css', import.meta.url), 'utf8');
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const text = (max = 2000) => z.string().trim().min(1).max(max);
 const optional = (max = 2000) => z.string().trim().max(max).optional();
 const level = z.enum(['high', 'medium', 'low']);
@@ -42,18 +40,19 @@ export const boardProposalSchema = z.object({
 });
 
 const outcomes = { approve: 'Approve', 'approve-with-conditions': 'Approve with conditions', guidance: 'Guidance only, no approval requested', defer: 'Defer until the open items are resolved' };
-const decisionStatus = { confirmed: 'Confirmed by the team', assumed: 'Assumed (recommendation accepted)', 'from-evidence': 'Decided by evidence', open: 'Open' };
+const decisionStatus = { confirmed: 'Confirmed', 'from-evidence': 'From evidence', assumed: 'Assumed', open: 'Open' };
+const decisionTones = { confirmed: 'blue-3', 'from-evidence': 'blue-2', assumed: 'blue-1', open: 'warning' };
 const policyStatus = { conflict: 'Conflict', 'exception needed': 'Exception needed', unknown: 'Unknown', 'satisfied by design': 'Satisfied by design' };
+const policyTones = { 'satisfied by design': 'good', 'exception needed': 'serious', conflict: 'critical', unknown: 'unknown' };
 const provisioning = { new: 'New', reused: 'Reuses existing', changed: 'Changes existing' };
 const policyOrder = Object.keys(policyStatus);
 const levels = ['high', 'medium', 'low'];
 const capital = value => value.charAt(0).toUpperCase() + value.slice(1);
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 const money = (currency, amount) => `${currency} ${amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
-const list = parts => parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
-// Name only the non-zero parts of a breakdown, so "3 satisfied by design and 1 unknown" rather than a run of zeros.
-const breakdown = parts => list(parts.filter(([count]) => count).map(([count, label]) => `${count} ${label}`));
 const id = value => `<span class="id">${escape(value)}</span>`;
+// A main value with at most one short supporting line under it, so each row stays one or two lines.
+const cell = (main, sub) => `${main}${sub ? `<span class="sub">${sub}</span>` : ''}`;
 
 /** Validates a proposal and derives the counts and unresolved items the brief reports. */
 export function boardProposal(input) {
@@ -86,48 +85,59 @@ export function boardProposal(input) {
 }
 
 const table = (caption, headings, rows, empty) => rows.length
-  ? `<table><caption>${caption}</caption><thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+  ? `<div class="panel"><table><caption>${caption}</caption><thead><tr>${headings.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(cells => `<tr>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
   : `<p class="empty">${empty}</p>`;
-const section = (id, title, body) => `<section id="${id}" aria-labelledby="${id}-heading"><h2 id="${id}-heading">${title}</h2>${body}</section>`;
+const section = (id, title, body, count = '') => `<section id="${id}" aria-labelledby="${id}-heading"><h2 id="${id}-heading">${title}${count ? `<span class="count">${count}</span>` : ''}</h2>${body}</section>`;
 
 /**
- * Standalone, script-free HTML brief for an Architecture Board.
- * Status, impact and outcome are written as plain words. Do not add badges, pills or chips.
+ * Standalone, script-free HTML brief for an Architecture Board: the ask, headline numbers and charts,
+ * then compact tables with one supporting line per row. Status, impact and outcome are plain words.
  */
 export function boardBrief(input) {
   const { proposal: p, readiness: r, contentHash } = boardProposal(input);
   const d = r.decisions; const pol = r.policy;
-  const glance = [
-    d.total ? `${plural(d.total, 'design decision')}: ${breakdown([[d.confirmed, 'confirmed'], [d.assumed, 'assumed from recommendations'], [d.fromEvidence, 'decided by evidence'], [d.open, 'open']])}.` : 'No design decisions were recorded.',
-    pol.total ? `${plural(pol.total, 'policy constraint')}: ${breakdown([[pol['satisfied by design'], 'satisfied by design'], [pol['exception needed'], 'needing an exception'], [pol.conflict, 'in conflict'], [pol.unknown, 'unknown']])}.` : 'No policy constraints were recorded.',
-    `${plural(r.risks.total, 'risk')} recorded, ${r.risks.highImpact} with high impact.`,
-    r.cost ? `Estimated monthly cost ${money(r.cost.currency, r.cost.monthlyEstimate)}${r.cost.monthlyBudget === null ? '. No budget was recorded.' : r.cost.monthlyEstimate > r.cost.monthlyBudget ? `, which exceeds the ${money(r.cost.currency, r.cost.monthlyBudget)} budget.` : `, within the ${money(r.cost.currency, r.cost.monthlyBudget)} budget.`}` : 'No cost estimate was recorded.',
-    `${plural(r.openQuestions.total, 'open question')}, ${r.openQuestions.blocking} blocking approval.`,
-  ];
-  const attention = p.requestedOutcome === 'approve' && r.unresolved.length
-    ? `<p class="attention">The team asks for approval, but ${plural(r.unresolved.length, 'item is', 'items are')} unresolved. The board may prefer approval with conditions or a deferral.</p>` : '';
-  const metadata = [['Prepared by', p.preparedBy], ['Date', p.preparedAt], ['Environment', p.environment], ['Scope', p.scope], ['Region', p.region]].filter(([, v]) => v);
+  const unmet = pol.total - pol['satisfied by design'];
+  const format = amount => money(p.cost?.currency ?? '', amount);
   const decisions = p.decisions.filter(x => x.status !== 'superseded');
   const policy = [...p.policy].sort((a, b) => policyOrder.indexOf(a.status) - policyOrder.indexOf(b.status));
   const risks = [...p.risks].sort((a, b) => levels.indexOf(a.impact) - levels.indexOf(b.impact));
-  const cost = p.cost ? `<p>${escape(p.cost.basis)}</p>${table('Estimated monthly cost by item', ['Item', 'Monthly cost', 'Notes'], [
-    ...p.cost.items.map(i => [escape(i.item), escape(money(p.cost.currency, i.monthly)), escape(i.notes ?? '')]),
-    ['Total', escape(money(p.cost.currency, r.cost.monthlyEstimate)), escape(r.cost.monthlyBudget === null ? 'No budget recorded' : `Budget ${money(p.cost.currency, r.cost.monthlyBudget)}`)],
-  ], '')}` : '<p class="empty">No cost estimate was recorded. Ask the team for a monthly estimate and its pricing basis before approval.</p>';
+  const metadata = [['Prepared by', p.preparedBy], ['Date', p.preparedAt], ['Environment', p.environment], ['Scope', p.scope], ['Region', p.region]].filter(([, v]) => v);
+
+  const attention = p.requestedOutcome === 'approve' && r.unresolved.length
+    ? `<p class="attention">The team asks for approval, but ${plural(r.unresolved.length, 'item is', 'items are')} unresolved. Consider approval with conditions or a deferral.</p>` : '';
+  const ask = `<section class="ask" aria-labelledby="ask-heading"><p class="kind" id="ask-heading">Decision requested</p><p>${escape(p.decisionRequested)}</p><p class="outcome">Requested outcome: <strong>${outcomes[p.requestedOutcome]}</strong></p>${attention}</section>`;
+
+  const tiles = statTiles([
+    ['Decisions', d.total, d.open ? `${d.open} open` : 'None open'],
+    ['Policy constraints', pol.total, pol.total ? (unmet ? `${unmet} not satisfied` : 'All satisfied by design') : 'Coverage unknown'],
+    ['Risks', r.risks.total, `${r.risks.highImpact} high impact`],
+    ['Monthly cost', r.cost ? format(r.cost.monthlyEstimate) : 'None', r.cost ? (r.cost.monthlyBudget === null ? 'No budget recorded' : `Budget ${format(r.cost.monthlyBudget)}`) : 'No estimate recorded'],
+    ['Open questions', r.openQuestions.total, `${r.openQuestions.blocking} blocking`],
+  ]);
+  const cost = p.cost
+    ? budgetBar('Monthly cost estimate', p.cost.items.map(i => ({ label: i.item, value: i.monthly, note: i.notes })), p.cost.monthlyBudget, format, { wide: true, note: p.cost.basis })
+    : '<figure class="chart wide"><figcaption>Monthly cost estimate</figcaption><p class="chart-empty">No cost estimate was recorded. Ask for a monthly estimate and its pricing basis before approval.</p></figure>';
+  const charts = `<div class="charts">${[
+    segmentedBar('Design decisions', Object.entries(decisionStatus).map(([status, label]) => ({ label, value: decisions.filter(x => x.status === status).length, tone: decisionTones[status] }))),
+    segmentedBar('Policy constraints', ['satisfied by design', 'exception needed', 'conflict', 'unknown'].map(status => ({ label: policyStatus[status], value: pol[status], tone: policyTones[status] }))),
+    riskGrid('Risks', p.risks),
+    cost,
+  ].join('')}</div>`;
+  const costItems = p.cost && p.cost.items.length > 6
+    ? `<details><summary>Cost items (${p.cost.items.length})</summary><table><caption>Estimated monthly cost by item</caption><thead><tr><th scope="col">Item</th><th scope="col" class="num">Monthly</th></tr></thead><tbody>${p.cost.items.map(i => `<tr><td>${cell(escape(i.item), escape(i.notes ?? ''))}</td><td class="num">${escape(format(i.monthly))}</td></tr>`).join('')}</tbody></table></details>` : '';
+
   const body = [
-    section('decision', 'Decision requested', `<p>${escape(p.decisionRequested)}</p><p><strong>Requested outcome:</strong> ${outcomes[p.requestedOutcome]}.</p>${attention}${p.conditions.length ? `<h3>Proposed conditions</h3><ol>${p.conditions.map(c => `<li>${escape(c)}</li>`).join('')}</ol>` : ''}`),
-    section('summary', 'Summary', `<p>${escape(p.summary)}</p><ul>${glance.map(g => `<li>${escape(g)}</li>`).join('')}</ul>`),
-    r.unresolved.length ? section('resolve', 'Items for the board to resolve', `<ul>${r.unresolved.map(u => `<li>${escape(u)}</li>`).join('')}</ul>`) : '',
-    section('requirements', 'Workload requirements', table('Requirements', ['Topic', 'Requirement', 'Source'], p.requirements.map(q => [escape(q.topic), escape(q.requirement), escape(q.source ?? 'Not recorded')]), 'No requirements were recorded.')),
-    section('architecture', 'Proposed architecture', `<p>${escape(p.architecture.description)}</p>${table('Components', ['Component', 'Purpose', 'Provisioning', 'Reference'], p.architecture.components.map(c => [escape(c.name), escape(c.purpose), provisioning[c.provisioning], c.reference ? `<code>${escape(c.reference)}</code>` : '']), 'No components were listed.')}`),
-    section('decisions', 'Design decisions', `${table('Current decisions', ['ID', 'Topic', 'Decision', 'Status', 'Rationale and alternatives'], decisions.map(x => [id(x.id), escape(x.topic), escape(x.decision), decisionStatus[x.status], escape([x.rationale, x.alternatives && `Alternatives considered: ${x.alternatives}`].filter(Boolean).join(' '))]), 'No design decisions were recorded.')}${d.superseded ? `<p class="note">${plural(d.superseded, 'superseded decision is', 'superseded decisions are')} omitted. See the decision log for history.</p>` : ''}`),
-    section('policy', 'Policy and compliance', `${table('Policy constraints', ['Constraint', 'Source', 'Effect', 'Status', 'Notes'], policy.map(x => [escape(x.constraint), escape(x.source), escape(x.effect ?? ''), policyStatus[x.status], escape(x.notes ?? '')]), 'No policy constraints were recorded. Policy coverage is unknown.')}<p class="note">A design that satisfies recorded constraints has not been evaluated by Azure Policy. Confirm with a reviewed deployment plan.</p>`),
-    section('risks', 'Risks', table('Risks by impact', ['ID', 'Risk', 'Impact', 'Likelihood', 'Mitigation', 'Owner'], risks.map(x => [id(x.id), escape(x.risk), capital(x.impact), x.likelihood ? capital(x.likelihood) : 'Not assessed', escape(x.mitigation), escape(x.owner ?? 'Not assigned')]), 'No risks were recorded.')),
-    section('cost', 'Cost estimate', cost),
-    section('questions', 'Open questions', table('Open questions', ['Question', 'Owner', 'Blocks approval'], p.openQuestions.map(q => [escape(q.question), escape(q.owner ?? 'Not assigned'), q.blocking ? 'Yes' : 'No']), 'No open questions were recorded.')),
-    section('sources', 'Sources and limitations', `${p.sources.length ? `<h3>Sources</h3><ul>${p.sources.map(s => `<li><code>${escape(s)}</code></li>`).join('')}</ul>` : '<p class="empty">No source documents were listed.</p>'}<h3>Limitations</h3><ul>${[...p.limitations, 'This brief summarizes the team’s proposal and recorded evidence. It is not an approval. The board records its decision separately.'].map(l => `<li>${escape(l)}</li>`).join('')}</ul>`),
+    r.unresolved.length ? section('resolve', 'For the board to resolve', `<div class="panel"><ol class="plain">${r.unresolved.map(u => `<li>${escape(u)}</li>`).join('')}</ol></div>`, plural(r.unresolved.length, 'item')) : '',
+    p.conditions.length ? section('conditions', 'Proposed conditions', `<div class="panel"><ol class="plain">${p.conditions.map(c => `<li>${escape(c)}</li>`).join('')}</ol></div>`) : '',
+    section('requirements', 'Requirements', table('Requirements', ['Topic', 'Requirement', 'Source'], p.requirements.map(q => [escape(q.topic), escape(q.requirement), escape(q.source ?? 'Not recorded')]), 'No requirements were recorded.')),
+    section('architecture', 'Architecture', `<p class="section-text">${escape(p.architecture.description)}</p>${table('Components', ['Component', 'Purpose', 'Provisioning'], p.architecture.components.map(c => [cell(escape(c.name), c.reference ? `<code>${escape(c.reference)}</code>` : ''), escape(firstSentence(c.purpose)), provisioning[c.provisioning]]), 'No components were listed.')}`),
+    section('decisions', 'Decisions', `${table('Current decisions', ['ID', 'Topic', 'Decision', 'Status'], decisions.map(x => [id(x.id), escape(x.topic), cell(escape(x.decision), escape([x.rationale && firstSentence(x.rationale), x.alternatives && `Not chosen: ${firstSentence(x.alternatives)}`].filter(Boolean).join(' '))), decisionStatus[x.status]]), 'No design decisions were recorded.')}${d.superseded ? `<p class="note">${plural(d.superseded, 'superseded decision is', 'superseded decisions are')} omitted. See the decision log for history.</p>` : ''}`, plural(d.total, 'decision')),
+    section('policy', 'Policy', `${table('Policy constraints', ['Constraint', 'Source', 'Effect', 'Status'], policy.map(x => [cell(escape(x.constraint), escape(x.notes ?? '')), escape(x.source), escape(x.effect ?? ''), policyStatus[x.status]]), 'No policy constraints were recorded. Policy coverage is unknown.')}<p class="note">Satisfied by design means the recorded design meets the constraint. Azure Policy has not evaluated it yet.</p>`, plural(pol.total, 'constraint')),
+    section('risks', 'Risks', table('Risks by impact', ['ID', 'Risk', 'Impact', 'Likelihood', 'Owner'], risks.map(x => [id(x.id), cell(escape(x.risk), `Mitigation: ${escape(firstSentence(x.mitigation))}`), capital(x.impact), x.likelihood ? capital(x.likelihood) : 'Not assessed', escape(x.owner ?? 'Not assigned')]), 'No risks were recorded.'), plural(r.risks.total, 'risk')),
+    section('questions', 'Open questions', table('Open questions', ['Question', 'Owner', 'Blocks approval'], p.openQuestions.map(q => [escape(q.question), escape(q.owner ?? 'Not assigned'), q.blocking ? 'Yes' : 'No']), 'No open questions were recorded.'), plural(r.openQuestions.total, 'question')),
+    `<section id="sources" aria-label="Sources and limitations">${costItems}<details><summary>Sources and limitations</summary><ul>${[...p.sources.map(s => `Source <code>${escape(s)}</code>`), ...(p.sources.length ? [] : ['No source documents were listed.']), ...p.limitations.map(escape), 'This brief summarizes the team’s proposal and recorded evidence. It is not an approval. The board records its decision separately.'].map(l => `<li>${l}</li>`).join('')}</ul><p>Proposal SHA-256 <code>${contentHash}</code>.</p></details></section>`,
   ].join('');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>Architecture Board brief: ${escape(p.workload)}</title><style>${css}</style></head><body><main>
-<header><p class="kind">Architecture Board brief</p><h1>${escape(p.workload)}</h1>${metadata.length ? `<dl class="metadata">${metadata.map(([k, v]) => `<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl>` : ''}</header>
-${body}<footer class="page-footer">Prepared with CloudSkills from the recorded design. Proposal SHA-256 <code>${contentHash}</code>.</footer></main></body></html>`;
+
+  return page(`Architecture Board brief: ${p.workload}`, `<header><div><p class="kind">Architecture Board brief</p><h1>${escape(p.workload)}</h1></div>${metadata.length ? `<dl class="meta">${metadata.map(([k, v]) => `<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl>` : ''}</header>
+<p class="lede">${escape(p.summary)}</p>${ask}${tiles}${charts}${body}<footer class="page-footer">Prepared with CloudSkills from the recorded design. Not an approval.</footer>`);
 }

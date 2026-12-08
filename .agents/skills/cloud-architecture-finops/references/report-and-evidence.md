@@ -67,7 +67,7 @@ Use stable finding IDs across the narrative, JSON and action register. Each find
 
 Prioritize using evidenced impact and implementation constraints. An approved exception should retain its scope and expiry where supplied.
 
-Write each status, severity and confidence as a plain word in the sentence or table cell, for example "Observed, high severity, medium confidence". Do not render them as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH], emoji icons or inline HTML.
+Give each finding one line of evidence and one line of suggestion. Put longer detail in the linked evidence files, not the report. Write each status, severity and confidence as a plain word in the sentence or table cell, for example "Observed, high severity, medium confidence". Do not render them as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH], emoji icons or inline HTML.
 
 ### 3. Cost Drivers
 

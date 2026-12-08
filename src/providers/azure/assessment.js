@@ -113,27 +113,46 @@ function describe({ status, reason, evidence }, kind) {
   }
 }
 
+// Inline code for a table cell: no line breaks, no backticks, and escaped pipes.
+const code = value => `\`${String(value).replace(/[\r\n]+/g, ' ').replace(/`/g, "'").replace(/\|/g, '\\|')}\``;
+const shown = value => (value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value));
+const capital = value => { const text = String(value ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
+const firstSentence = value => { const text = String(value ?? '').trim(); const match = /^.{24,}?[.!?](?=\s+[A-Z(])/s.exec(text); return match ? match[0] : text; };
+
+/** One line of evidence: the property, what was observed and what the control expects. */
+function evidenceLine({ evidence: { path, expected, actual } }) {
+  const want = shown(expected);
+  const seen = shown(actual);
+  return `${code(path)} ${seen === null ? 'is not set' : `is ${code(seen)}`}, expected ${want === null ? 'a value' : code(want)}`;
+}
+
 export function assessmentMarkdown(bundle, findings) {
   const { inventory, organizationBaseline, subscriptions } = bundle;
+  const s = inventory.summary;
+  const rate = s.observedPassPercentage === null || s.observedPassPercentage === undefined ? 'N/A' : `${s.observedPassPercentage}% of ${s.evaluated}`;
   const lines = [
     '# Azure subscription assessment', '',
-    `Resources reviewed: ${inventory.resourceCount}. Failed configuration checks: ${inventory.summary.fail}. Checks needing more evidence: ${inventory.summary.unknown}.`, '',
-    'Open the [HTML inventory review](report.html) for configuration findings and [assessment evidence](assessment.json) for source-level details.', '',
+    '| Resources | Failed checks | Need evidence | Pass rate of evaluated checks |', '| ---: | ---: | ---: | ---: |',
+    `| ${inventory.resourceCount} | ${s.fail} | ${s.unknown} | ${rate} |`, '',
+    'Charts and every finding: [report.html](report.html). Source evidence: [assessment.json](assessment.json).', '',
   ];
   const severity = ['critical', 'high', 'medium', 'low'];
-  const priorities = findings.filter(finding => finding.status === 'fail')
-    .sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity)).slice(0, 5);
-  if (priorities.length) {
-    lines.push('## Configuration findings to review first', '');
-    for (const finding of priorities) lines.push(`- **${markdown(finding.title)}** (${markdown(finding.resourceName)}, ${markdown(finding.severity)}). ${markdown(finding.recommendation)}`);
+  const failed = findings.filter(finding => finding.status === 'fail')
+    .sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity));
+  if (failed.length) {
+    lines.push('## Fix first', '', '| Severity | Finding | Resource | Evidence | Suggestion |', '| --- | --- | --- | --- | --- |');
+    for (const finding of failed.slice(0, 10)) {
+      lines.push(`| ${capital(markdown(finding.severity))} | ${markdown(finding.title)} | ${markdown(finding.resourceName)} | ${evidenceLine(finding)} | ${markdown(firstSentence(finding.recommendation))} |`);
+    }
     lines.push('');
+    if (failed.length > 10) lines.push(`${failed.length - 10} more failed checks are listed in [report.html](report.html).`, '');
   }
   lines.push('## Organization baseline', '');
   lines.push(organizationBaseline.status === 'compared'
-    ? `${organizationBaseline.observedFailures} failed and ${organizationBaseline.unknown} unknown comparisons against the [provided controls](organization-policy.json).`
-    : 'No local organization controls were supplied. To compare an approved baseline, use `--policy controls.json`.');
+    ? `${organizationBaseline.observedFailures} failed and ${organizationBaseline.unknown} unknown against the [provided controls](organization-policy.json).`
+    : 'Not compared. Add `--policy controls.json` to compare an approved baseline.');
   lines.push('', '## Live Azure evidence', '');
-  if (!subscriptions.length) lines.push('This assessment used a local snapshot. Run it with an allowlisted subscription UUID to collect live evidence.', '');
+  if (!subscriptions.length) lines.push('Not collected: this run used a local snapshot. Add an allowlisted subscription UUID to collect live evidence.', '');
   for (const { subscription, ...evidence } of subscriptions) {
     lines.push(`### ${subscription}`, '', '| Source | Result |', '| --- | --- |');
     for (const [kind, section] of Object.entries(evidence)) lines.push(`| ${section.source} | ${describe(section, kind)} |`);

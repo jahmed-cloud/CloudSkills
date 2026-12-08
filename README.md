@@ -43,7 +43,7 @@ Open chat in your application folder. Type `/cloudskills`, a command and your re
 | `report board` | Produces a standalone HTML brief for an Architecture Board from the recorded design. | `board/` in the design run folder |
 | `help` | Lists the commands with an example of each. | Nothing |
 
-No command deploys, changes or deletes anything in Azure. Reports state status, severity and impact in plain words, such as "Failed, high severity" or "Open", rather than badges or tags.
+No command deploys, changes or deletes anything in Azure. Reports lead with headline numbers and charts, then give each finding one line of evidence and one line of suggestion. Status, severity and impact are plain words, such as "Failed, high severity" or "Open", rather than badges or tags.
 
 ### Design a service
 
@@ -110,13 +110,13 @@ Review a Terraform plan in an authorized environment before deploying it yoursel
 /cloudskills report board
 ```
 
-`report review` adds `report.html` and `report.json` to the latest assessment folder. The HTML lists each failed check with its resource, observed and expected values and recommended action, followed by the checks that need more evidence. Its pass rate covers evaluated checks only and is not a compliance score.
+`report review` adds `report.html` and `report.json` to the latest assessment folder. The HTML opens with headline numbers and three charts: check results, failed checks by severity and checks by area. Each failed control then gets one row with its resource, one line of evidence and one line of suggestion, followed by the checks that need more evidence. Its pass rate covers evaluated checks only and is not a compliance score.
 
-`report board` turns the design run into `board/board-brief.html` and `board/board-proposal.json`. The brief states the decision requested, the requirements, architecture, decisions, policy constraints, risks, cost against budget and open questions. It lists the items the board must resolve, such as an open decision or a constraint that needs an exception. The brief is not an approval.
+`report board` turns the design run into `board/board-brief.html` and `board/board-proposal.json`. The brief opens with the decision requested, headline numbers and charts for decisions, policy constraints, risks and cost against budget. Compact tables for the requirements, architecture, decisions, policy, risks and open questions follow. It lists the items the board must resolve, such as an open decision or a constraint that needs an exception. The brief is not an approval.
 
 Without a command word, `report` uses whichever of the two you have, and asks when you have both.
 
-![Architecture Board brief for a synthetic partner order tracking service, showing the decision requested, a plain-text summary and the items for the board to resolve](docs/images/board-preview.png)
+![Architecture Board brief for a synthetic partner order tracking service, showing the decision requested, headline numbers, charts of decisions, policy constraints and risks, and the cost against budget](docs/images/board-preview.png)
 
 ### Put it together
 
@@ -160,7 +160,7 @@ Open `reports/demo/report.html` to see the sample review report. Each command wr
 
 The board example uses a synthetic proposal, [examples/board-proposal.json](examples/board-proposal.json). Copy it to describe your own workload. [Proposal format](.agents/skills/architecture-board/references/proposal-format.md)
 
-![CloudSkills architecture review showing six example resources and four failed checks, written in plain text](docs/images/report-preview.png)
+![CloudSkills architecture review showing headline numbers, charts of check results by status, severity and area, and four failed checks with one line of evidence and one line of suggestion each](docs/images/report-preview.png)
 
 <details>
 <summary>Live subscription assessment and Docker commands</summary>

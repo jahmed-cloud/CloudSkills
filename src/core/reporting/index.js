@@ -1,8 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { z } from 'zod';
+import { barList, escape, firstSentence, page, segmentedBar, severityGlyph, splitList, statTiles } from './charts.js';
 
-const css = readFileSync(new URL('./report.css', import.meta.url), 'utf8');
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const reportSchema = z.object({
   schemaVersion: z.literal('1.0'), provider: z.string().optional(), category: z.string(), source: z.string(), collectedAt: z.string().nullable(),
   snapshotHash: z.string(), resourceCount: z.number().int().nonnegative(),
@@ -21,37 +19,96 @@ function validated(input) {
 }
 /** @param {import('../interfaces/index.ts').ICloudReport} input */
 export function jsonReport(input) { return JSON.stringify(validated(input), null, 2); }
-const value = input => escape(input === undefined || input === null ? 'Not observed' : typeof input === 'string' ? input : JSON.stringify(input));
-const sourceLink = source => {
-  try { const url = new URL(source); if (url.protocol === 'https:' || url.protocol === 'http:') return `<a href="${escape(url.href)}" rel="noreferrer noopener">Control reference ↗</a>`; } catch {}
-  return escape(source);
-};
-const statusText = { fail: 'Failed check', unknown: 'Needs more evidence', pass: 'Passed check' };
+
 const providerNames = { azure: 'Azure', aws: 'AWS', gcp: 'Google Cloud' };
-const sentence = value => { const text = String(value ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
-// Reports state status, severity and identifiers in plain text. Do not add badges, pills or chips.
-function findingCard(f, index) {
-  return `<article class="finding ${f.status}" id="finding-${index}"><h3>${escape(f.title)}</h3><p class="finding-meta">${statusText[f.status]}, ${escape(f.severity)} severity. Resource ${escape(f.resourceName)}.</p><details class="resource-id"><summary>Resource identifier</summary><code>${escape(f.resourceId)}</code></details>
-<dl class="evidence"><div><dt>Property</dt><dd><code>${escape(f.evidence.path)}</code></dd></div><div><dt>Expected</dt><dd><code>${value(f.evidence.expected)}</code></dd></div><div><dt>Observed</dt><dd><code>${value(f.evidence.actual)}</code></dd></div></dl>
-<div class="recommendation"><h4>Recommended action</h4><p>${escape(f.recommendation)}</p></div><footer>Control ${escape(f.control)}. ${sourceLink(f.source)}</footer></article>`;
+const severities = ['critical', 'high', 'medium', 'low'];
+const statusParts = [['pass', 'Passed', 'good'], ['fail', 'Failed', 'critical'], ['unknown', 'Needs evidence', 'unknown']];
+const capital = value => { const text = String(value ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+const shown = value => (value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value));
+// Values print as code; a description such as "No broad inbound SSH/RDP allow rules" prints as text.
+const val = text => (/\s/.test(text) ? escape(text) : `<code>${escape(text)}</code>`);
+const date = value => (value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : value);
+
+/** Findings for the same control and status, so one row covers every resource it applies to. */
+function grouped(findings) {
+  const groups = new Map();
+  for (const f of findings) {
+    const key = JSON.stringify([f.status, f.control, f.title, f.evidence.path]);
+    groups.set(key, [...(groups.get(key) ?? []), f]);
+  }
+  const rank = severity => (severities.includes(severity) ? severities.indexOf(severity) : severities.length);
+  return [...groups.values()].sort((a, b) => rank(a[0].severity) - rank(b[0].severity) || b.length - a.length || a[0].title.localeCompare(b[0].title));
 }
-/** Standalone, script-free HTML. No SDK types, network assets or provider-specific rules. */
-/** @param {import('../interfaces/index.ts').ICloudReport} input */
+
+const controlLink = f => {
+  try { const url = new URL(f.source); if (url.protocol === 'https:' || url.protocol === 'http:') return `<a href="${escape(url.href)}" rel="noreferrer noopener">${escape(f.control)}</a>`; } catch {}
+  return `<span title="${escape(f.source)}">${escape(f.control)}</span>`;
+};
+
+function resources(group) {
+  const names = [...new Set(group.map(f => f.resourceName))].sort((a, b) => a.localeCompare(b));
+  const text = names.length <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`;
+  return `<span title="${escape(group.map(f => f.resourceId).join(', '))}">${escape(text)}</span>`;
+}
+
+/** One line: the property, what was observed and what the control expects. */
+function evidence(group) {
+  const { status, evidence: { path, expected } } = group[0];
+  const where = group.length > 1 ? ` on ${group.length} resources` : '';
+  const want = `expected ${val(shown(expected) ?? 'a value')}`;
+  const actuals = [...new Set(group.map(f => shown(f.evidence.actual)))];
+  if (actuals.length > 1) return `<code>${escape(path)}</code> differs${where}, ${want}`;
+  if (actuals[0] === null) return `<code>${escape(path)}</code> ${status === 'unknown' ? 'was not returned' : 'is not set'}${where}, ${want}`;
+  return `<code>${escape(path)}</code> is ${val(actuals[0])}${where}, ${want}`;
+}
+
+function row(group) {
+  const f = group[0];
+  return `<article class="item"><div class="item-sev">${severityGlyph(f.severity)}${escape(capital(f.severity))}</div><div><div class="item-head"><h3>${escape(f.title)}</h3><span class="item-where">${resources(group)} · ${controlLink(f)}</span></div>
+<p class="line"><span class="line-label">Evidence</span><span>${evidence(group)}</span></p><p class="line"><span class="line-label">Suggestion</span><span>${escape(firstSentence(f.recommendation))}</span></p></div></article>`;
+}
+
+function section(id, title, count, groups, empty) {
+  return `<section id="${id}" aria-labelledby="${id}-heading"><h2 id="${id}-heading">${title}<span class="count">${count}</span></h2>${groups.length ? `<div class="panel">${groups.map(row).join('')}</div>` : `<p class="empty">${empty}</p>`}</section>`;
+}
+
+/**
+ * Standalone, script-free HTML: headline numbers, charts, then one row per failed control with
+ * one line of evidence and one line of suggestion. Status and severity are words beside each mark.
+ * @param {import('../interfaces/index.ts').ICloudReport} input
+ */
 export function htmlReport(input) {
   const report = validated(input); const s = report.summary;
-  const priorities = { critical: 0, high: 1, medium: 2, low: 3 };
-  const sections = [['fail', 'Findings to address', 'Observed settings that differ from the selected controls.'], ['unknown', 'Evidence to collect', 'These checks need more information before a conclusion can be reached.'], ['pass', 'Passing checks', 'Observed settings that meet the selected controls.']];
-  const groups = sections.map(([status, title, description]) => {
-    const items = report.findings.filter(f => f.status === status).sort((a, b) => (priorities[a.severity] ?? 4) - (priorities[b.severity] ?? 4) || a.resourceName.localeCompare(b.resourceName));
-    const count = `${items.length} ${items.length === 1 ? 'check' : 'checks'}`;
-    return `<section id="${status}" aria-labelledby="${status}-heading"><h2 id="${status}-heading">${title}</h2><p class="section-intro">${description} ${count}.</p>${items.length ? `<details class="findings-group" ${status === 'pass' ? '' : 'open'}><summary>Show ${count}</summary><div class="findings-grid">${items.map((f, i) => findingCard(f, `${status}-${i}`)).join('')}</div></details>` : '<p class="empty">No checks in this category.</p>'}</section>`;
-  }).join('');
-  const rate = s.observedPassPercentage === null ? 'N/A' : `${s.observedPassPercentage}%`;
+  const of = status => report.findings.filter(f => f.status === status);
+  const failed = grouped(of('fail')); const unknown = grouped(of('unknown')); const passed = grouped(of('pass'));
   const provider = report.provider ? providerNames[report.provider] ?? report.provider : 'Not specified';
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'"><title>CloudSkills — Architecture Review</title><style>${css}</style></head><body>
-<a class="skip-link" href="#main">Skip to report</a><div class="layout"><aside class="sidebar"><a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">C</span>CloudSkills</a><p class="sidebar-caption">Architecture review</p><nav aria-label="Report sections"><a href="#overview">Overview</a><a href="#fail">Findings (${s.fail})</a><a href="#unknown">Evidence gaps (${s.unknown})</a><a href="#pass">Passing checks (${s.pass})</a><a href="#coverage">Scope and provenance</a></nav><p class="sidebar-note">Read-only assessment. Conclusions are based on collected evidence.</p></aside>
-<main id="main"><header id="overview"><h1>Architecture review</h1><p class="lede">Configuration findings, the evidence behind them and practical next steps.</p><dl class="metadata"><div><dt>Provider</dt><dd>${escape(provider)}</dd></div><div><dt>Scope</dt><dd>${escape(sentence(report.category))}</dd></div><div><dt>Source</dt><dd>${escape(sentence(report.source))}</dd></div><div><dt>Collected</dt><dd>${escape(report.collectedAt || 'Not supplied')}</dd></div></dl></header>
-<section class="metrics" aria-label="Assessment summary">${[['Resources reviewed', report.resourceCount, 'neutral'], ['Failed checks', s.fail, 'fail'], ['Checks needing evidence', s.unknown, 'unknown'], ['Pass rate of evaluated checks', rate, 'pass']].map(([title, count, status]) => `<div class="metric ${status}"><span>${title}</span><strong>${escape(count)}</strong></div>`).join('')}</section>
-<p class="coverage-strip">${s.evaluated} of ${s.total} checks had enough evidence to evaluate: ${s.pass} passed and ${s.fail} failed. ${s.unknown} ${s.unknown === 1 ? 'needs' : 'need'} more evidence.</p><p class="method-note">The pass rate covers evaluated checks only. It is not an overall security or compliance score.${s.total === 0 ? ' No applicable checks were found. This does not establish compliance.' : ''}</p>
-${groups}<section id="coverage" aria-labelledby="coverage-heading"><h2 id="coverage-heading">Scope and provenance</h2><ul class="limitations">${report.limitations.map(v => `<li>${escape(v)}</li>`).join('')}</ul><p class="provenance">Snapshot SHA-256 <code>${escape(report.snapshotHash)}</code>. Report schema ${escape(report.schemaVersion)}.</p></section><footer class="page-footer">CloudSkills read-only cloud architecture evidence</footer></main></div></body></html>`;
+  const meta = [['Provider', provider], ['Scope', capital(report.category)], ['Source', capital(report.source)], ['Collected', date(report.collectedAt) || 'Not supplied']];
+
+  const tiles = statTiles([
+    ['Resources', report.resourceCount],
+    ['Failed checks', s.fail, `${plural(failed.length, 'control')}`],
+    ['Need evidence', s.unknown],
+    ['Pass rate', s.observedPassPercentage === null ? 'N/A' : `${s.observedPassPercentage}%`, `Of ${plural(s.evaluated, 'evaluated check')}`],
+  ]);
+  const areas = [...new Set(report.findings.map(f => f.category))].map(category => {
+    const items = report.findings.filter(f => f.category === category);
+    const n = status => items.filter(f => f.status === status).length;
+    return { label: capital(category), fail: n('fail'), parts: statusParts.map(([status, label, tone]) => ({ label, value: n(status), tone })), figure: `${n('fail')} of ${items.length} failed` };
+  }).sort((a, b) => b.fail - a.fail || a.label.localeCompare(b.label));
+  const charts = report.findings.length ? `<div class="charts charts-2">${[
+    segmentedBar('Check results', statusParts.map(([status, label, tone]) => ({ label, value: s[status], tone })), { wide: true }),
+    barList('Failed checks by severity', severities.map((severity, i) => ({ label: capital(severity), value: of('fail').filter(f => f.severity === severity).length, tone: ['critical', 'serious', 'warning', 'other'][i] }))),
+    splitList('Checks by area', areas, statusParts.map(([, label, tone]) => [label, tone])),
+  ].join('')}</div>` : '<p class="empty">No applicable checks were found. This does not establish compliance.</p>';
+
+  const passedTable = passed.length ? `<details><summary>Passed checks (${s.pass})</summary><table><caption>Passed checks by control</caption><thead><tr><th scope="col">Check</th><th scope="col">Control</th><th scope="col" class="num">Resources</th></tr></thead><tbody>${passed.map(g => `<tr><td>${escape(g[0].title)}</td><td>${controlLink(g[0])}</td><td class="num">${g.length}</td></tr>`).join('')}</tbody></table></details>` : '';
+  const limits = `<details><summary>Scope and limits</summary><ul>${['The pass rate covers evaluated checks only. It is not a security or compliance score.', ...report.limitations].map(l => `<li>${escape(l)}</li>`).join('')}</ul><p>Snapshot SHA-256 <code>${escape(report.snapshotHash)}</code>. Report schema ${escape(report.schemaVersion)}.</p></details>`;
+
+  return page('CloudSkills architecture review', `<header><div><p class="kind">CloudSkills</p><h1>Architecture review</h1></div><dl class="meta">${meta.map(([k, v]) => `<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl></header>
+${tiles}${charts}
+${section('fix', 'Fix first', plural(s.fail, 'failed check'), failed, 'No failed checks.')}
+${unknown.length ? section('evidence', 'Collect evidence', plural(s.unknown, 'check'), unknown, '') : ''}
+<section id="more" aria-label="Passed checks, scope and limits">${passedTable}${limits}</section>
+<footer class="page-footer">CloudSkills read-only review. Conclusions rest on the collected evidence only.</footer>`);
 }

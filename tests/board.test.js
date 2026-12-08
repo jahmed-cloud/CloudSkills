@@ -11,18 +11,22 @@ import { createDependencies } from '../src/bootstrap.js';
 const example = JSON.parse(await readFile(new URL('../examples/board-proposal.json', import.meta.url), 'utf8'));
 const fixture = JSON.parse(await readFile(new URL('../examples/subscription.json', import.meta.url), 'utf8'));
 // Reports state status in words. Badge, pill, chip and label markup is the "tag" styling they avoid.
+// The stylesheet is left out: a selector such as details[open] is not a bracketed status marker.
 const tagMarkup = /class="[^"]*\b(?:badge|pill|chip|tag|eyebrow|provider|severity)\b|<b>|\[(?:HIGH|MEDIUM|LOW|OPEN|FAIL|PASS)\]/i;
+const markup = html => html.replace(/<style>[\s\S]*?<\/style>/, '');
 
-test('board brief summarizes the recorded design in plain text and lists unresolved items', () => {
+test('board brief charts the recorded design in plain words and lists unresolved items', () => {
   const html = boardBrief(example);
   assert.ok(html.startsWith('<!doctype html>') && html.includes('Content-Security-Policy') && !/<script/i.test(html));
-  assert.doesNotMatch(html, tagMarkup);
+  assert.doesNotMatch(markup(html), tagMarkup);
   assert.match(html, /<h1>Partner order tracking<\/h1>/);
-  assert.match(html, /Requested outcome:<\/strong> Approve with conditions\./);
-  assert.match(html, /6 design decisions: 3 confirmed, 1 assumed from recommendations, 1 decided by evidence and 1 open\./);
-  assert.match(html, /4 policy constraints: 3 satisfied by design and 1 unknown\./);
-  assert.match(html, /Estimated monthly cost EUR 325, within the EUR 350 budget\./);
+  assert.match(html, /Requested outcome: <strong>Approve with conditions<\/strong>/);
+  assert.match(html, /aria-label="Design decisions: Confirmed 3, From evidence 1, Assumed 1, Open 1"/);
+  assert.match(html, /aria-label="Policy constraints: Satisfied by design 3, Exception needed 0, Conflict 0, Unknown 1"/);
+  assert.match(html, /EUR 325 a month, EUR 25 under the EUR 350 budget/);
+  assert.match(html, /<td class="cell-1" title="Impact high, likelihood low: 1">1<\/td>/);
   assert.match(html, /<td>Open<\/td>/);
+  assert.match(html, /Mitigation: Network team reviews the change/);
   assert.match(html, /It is not an approval/);
   const { readiness, contentHash } = boardProposal(example);
   assert.equal(readiness.unresolved.length, 2);
@@ -42,6 +46,7 @@ test('board brief flags approval requests with open items, budget overruns and h
   assert.equal(readiness.unresolved.length, 5);
   assert.match(html, /The team asks for approval, but 5 items are unresolved\./);
   assert.match(html, /exceeds the EUR 300 budget/);
+  assert.match(html, /EUR 325 a month, EUR 25 over the EUR 300 budget/);
   assert.match(html, /The design conflicts with policy constraint &quot;Public IP addresses denied&quot;/);
   assert.match(html, /1 superseded decision is omitted\./);
   assert.ok(!html.includes('Virtual machines'));
@@ -61,14 +66,32 @@ test('board brief escapes hostile values and rejects unknown statuses', () => {
   assert.match(minimal, /No policy constraints were recorded\. Policy coverage is unknown\./);
 });
 
-test('architecture review HTML states status, severity and provider without tag styling', () => {
+test('architecture review HTML charts the results and gives each finding one line of evidence and one of suggestion', () => {
   const { registry } = createDependencies();
   const provider = registry.forSnapshot(fixture);
   const html = htmlReport(provider.review(provider.normalize(fixture)));
-  assert.doesNotMatch(html, tagMarkup);
-  assert.match(html, /Failed check, high severity\. Resource prod-kv-001\./);
+  assert.doesNotMatch(markup(html), tagMarkup);
   assert.match(html, /<dt>Provider<\/dt><dd>Azure<\/dd>/);
-  assert.match(html, /Findings \(4\)/);
+  assert.match(html, /aria-label="Check results: Passed 22, Failed 4, Needs evidence 1"/);
+  assert.match(html, /aria-label="Failed checks by severity: Critical 0, High 2, Medium 1, Low 1"/);
+  assert.match(html, /Fix first<span class="count">4 failed checks<\/span>/);
+  assert.match(html, /<span class="line-label">Evidence<\/span><span><code>properties\.publicNetworkAccess<\/code> is <code>Enabled<\/code>, expected <code>Disabled<\/code><\/span>/);
+  assert.match(html, /<span class="line-label">Suggestion<\/span><span>Validate private endpoint and DNS connectivity before disabling public network access\.<\/span>/);
+  assert.match(html, /<code>properties\.httpsOnly<\/code> was not returned, expected <code>true<\/code>/);
+  assert.ok(html.indexOf('Key Vault public network access') < html.indexOf('Key Vault uses Azure RBAC'), 'high severity is listed before medium');
+});
+
+test('architecture review groups one control across resources into a single row', () => {
+  const finding = (resourceName, actual) => ({ id: resourceName, control: 'TAG-01', resourceId: `/r/${resourceName}`, resourceName, category: 'governance', severity: 'low', status: 'fail', title: 'Owner tag', evidence: { path: 'tags.owner', expected: 'non-empty', actual }, recommendation: 'Add the owner tag from the team register. Then confirm the owner with the platform team.', source: 'Organization baseline' });
+  const report = { schemaVersion: '1.0', provider: 'azure', category: 'governance', source: 'test', collectedAt: null, snapshotHash: 'x', resourceCount: 3, summary: { pass: 0, fail: 0, unknown: 0, evaluated: 0, total: 0, observedPassPercentage: null }, limitations: [] };
+  const same = htmlReport({ ...report, findings: [finding('app-1', null), finding('app-2', null), finding('app-3', null)] });
+  assert.equal(same.match(/class="item"/g).length, 1);
+  assert.match(same, /<code>tags\.owner<\/code> is not set on 3 resources, expected <code>non-empty<\/code>/);
+  assert.match(same, />app-1, app-2 and 1 more</);
+  assert.match(same, /<span class="line-label">Suggestion<\/span><span>Add the owner tag from the team register\.<\/span>/);
+  assert.match(same, /<span title="Organization baseline">TAG-01<\/span>/);
+  const mixed = htmlReport({ ...report, findings: [finding('app-1', ''), finding('app-2', null)] });
+  assert.match(mixed, /<code>tags\.owner<\/code> differs on 2 resources, expected <code>non-empty<\/code>/);
 });
 
 test('board-report CLI writes the brief and proposal once and explains invalid proposals', async () => {

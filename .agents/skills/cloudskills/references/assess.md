@@ -36,9 +36,9 @@ When a tool fails or Azure returns 403, record the area as not assessed with the
 Create `assessments/<target>/<UTC timestamp>/` in the working folder. Use the environment name, subscription name or snapshot file name for `<target>`, in a form that is safe as a folder name. Never overwrite an earlier run. Save:
 
 - `assessment.md`, with these sections:
-  1. **Summary.** Scope, collection time, snapshot hash, resources reviewed, the five findings to fix first and month-to-date cost by currency.
-  2. **Findings to address.** A table with Finding, Resource, Severity, Observed and expected, and Recommended action. Order it by severity.
-  3. **Evidence gaps.** Unknown checks and areas not assessed, and what would close each gap.
+  1. **Summary.** One table row of headline numbers: resources reviewed, failed checks, checks needing evidence, the evaluated pass rate and month-to-date cost by currency. Add scope, collection time and snapshot hash on one line under it.
+  2. **Fix first.** A table with Severity, Finding, Resource, Evidence and Suggestion, ordered by severity. Evidence is one line: the property, the observed value and the expected value, such as `properties.publicNetworkAccess` is `Enabled`, expected `Disabled`. Suggestion is one line: the next action.
+  3. **Evidence gaps.** One row per unknown check or area not assessed, with one line on what would close it.
   4. **Policy and access.** Evaluated policy states, assignments and exemptions at the scope, privileged role assignments and PIM assignments without an end time. Present roles as review candidates, not violations.
   5. **Cost.** Totals by currency and the top resources. Do not add currencies together or claim savings without a measured baseline.
   6. **Diagrams.** Links to the diagram files, noting that missing edges do not prove isolation.

@@ -41,6 +41,19 @@ test('assessment keeps independent evidence when access is denied and billing ha
   assert.doesNotMatch(brief, /private request details|test-token/);
 });
 
+test('assessment Markdown leads with numbers and gives each failed check one line of evidence and suggestion', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const fixture = JSON.parse(await readFile(new URL('../examples/subscription.json', import.meta.url), 'utf8'));
+  const provider = new AzureProvider(new AzureReader({ subscriptions: subscription, credential: { getToken: async () => ({ token: 'unused' }) } }));
+  const report = provider.review(provider.normalize(fixture));
+  const brief = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
+  assert.match(brief, /\| 6 \| 4 \| 1 \| 85% of 26 \|/);
+  assert.match(brief, /\| Severity \| Finding \| Resource \| Evidence \| Suggestion \|/);
+  assert.match(brief, /\| High \| Key Vault public network access \| prod-kv-001 \| `properties.publicNetworkAccess` is `Enabled`, expected `Disabled` \| Validate private endpoint and DNS connectivity before disabling public network access. \|/);
+  assert.match(brief, /`tags.costCenter` is not set, expected `non-empty`/);
+  assert.doesNotMatch(brief, /\*\*|\[(?:HIGH|LOW|FAIL)\]/);
+});
+
 test('cost summary groups repeated resource rows by currency and distinguishes zero from missing values', () => {
   const result = costAnalysis({ columns, rows: [[2, '/ONE', 'USD'], [4, '/one', 'USD'], [0, null, 'USD'], [50, '/two', 'EUR'], [40, '/three', 'EUR']] });
   assert.deepEqual(result.totalsByCurrency, { USD: 6, EUR: 90 });
