@@ -7,8 +7,8 @@ import { openStore } from '../src/core/policy/store.js';
 import { htmlReport, jsonReport } from '../src/core/reporting/index.js';
 import { diagram } from '../src/core/diagrams/index.js';
 import { Cache } from '../src/core/cache/index.js';
-import { ProviderRegistry } from '../src/core/providers.ts';
-import { AzureProvider } from '../src/providers/azure/provider.ts';
+import { ProviderRegistry } from '../src/core/providers.js';
+import { AzureProvider } from '../src/providers/azure/provider.js';
 import { canonical } from '../src/core/model.js';
 
 const resource = (id, extra = {}) => ({ id, name: id, type: 'Example.Service/Widget', tags: {}, properties: {}, ...extra });

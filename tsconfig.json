@@ -5,5 +5,5 @@
     "allowImportingTsExtensions": true, "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true, "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "tests/types/**/*.ts"]
+  "include": ["src/**/*.ts", "src/core/providers.js", "src/providers/azure/provider.js", "tests/types/**/*.ts"]
 }

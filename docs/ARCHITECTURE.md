@@ -25,7 +25,7 @@ flowchart TD
 | Location | Responsibility |
 |---|---|
 | `src/core/interfaces/index.ts` | SDK-free contracts for resources, inventory, costs, policies, findings, reports and provider adapters |
-| `src/core/providers.ts` | Injected provider registry, duplicate detection and explicit unsupported-provider errors |
+| `src/core/providers.js` | Injected provider registry, duplicate detection and explicit unsupported-provider errors |
 | `src/core/mcp/` | STDIO/HTTP server infrastructure, authentication, generic tools and validation |
 | `src/core/reporting/` | Provider-neutral JSON validation, escaped HTML and inline responsive/print CSS |
 | `src/core/policy/` | Validated normalized controls, SQLite/PostgreSQL persistence and comparisons |

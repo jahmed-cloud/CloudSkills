@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { createServer } from '../src/core/mcp/create.js';
-import { ProviderRegistry } from '../src/core/providers.ts';
+import { ProviderRegistry } from '../src/core/providers.js';
 import { normalize } from '../src/core/model.js';
 import { openStore } from '../src/core/policy/store.js';
 

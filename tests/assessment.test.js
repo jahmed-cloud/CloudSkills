@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AzureReader } from '../src/providers/azure/collector.js';
-import { AzureProvider } from '../src/providers/azure/provider.ts';
+import { AzureProvider } from '../src/providers/azure/provider.js';
 import { assessmentBundle, assessmentMarkdown, collectAssessmentEvidence } from '../src/providers/azure/assessment.js';
 import { costAnalysis } from '../src/providers/azure/analyzers.js';
 

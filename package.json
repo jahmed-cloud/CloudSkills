@@ -1,9 +1,37 @@
 {
   "name": "cloudskills",
   "version": "0.2.0",
-  "private": true,
   "type": "module",
   "description": "Provider-agnostic cloud architecture evidence, policy knowledge, and MCP tools with an Azure adapter",
+  "keywords": [
+    "azure",
+    "mcp",
+    "model-context-protocol",
+    "cloud-architecture",
+    "azure-policy",
+    "terraform",
+    "agent-skills"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jahmed-cloud/CloudSkills.git"
+  },
+  "homepage": "https://github.com/jahmed-cloud/CloudSkills#readme",
+  "bugs": {
+    "url": "https://github.com/jahmed-cloud/CloudSkills/issues"
+  },
+  "bin": {
+    "cloudskills": "src/cli/index.js",
+    "cloudskills-mcp": "src/server.js",
+    "cloudskills-install": "scripts/start-cloud-build.js"
+  },
+  "files": [
+    "src/",
+    "mcp/",
+    ".agents/skills/",
+    "examples/",
+    "scripts/start-cloud-build.js"
+  ],
   "engines": {
     "node": ">=24.0.0 <25"
   },

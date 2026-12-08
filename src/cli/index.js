@@ -1,11 +1,13 @@
+#!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { readFile, mkdir, open, lstat, unlink } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
 
 // Keep help and argument errors fast: provider, report and SDK modules load only for a run.
 const usage = [
-  'Usage: npm run audit -- (--input snapshot.json | --subscription UUID[,UUID] | --account ID[,ID]) [--provider azure] [--output reports/audit] [--policy controls.json] [--assessment] [--refresh] [--fail-on-findings]',
-  '       npm run board-report -- --input proposal.json [--output reports/board-review]',
+  'Usage: cloudskills audit (--input snapshot.json | --subscription UUID[,UUID] | --account ID[,ID]) [--provider azure] [--output reports/audit] [--policy controls.json] [--assessment] [--refresh] [--fail-on-findings]',
+  '       cloudskills board --input proposal.json [--output reports/board-review]',
+  'From a clone, use npm run audit -- and npm run board-report -- instead of cloudskills audit and cloudskills board.',
 ].join('\n');
 
 async function writeBundle(output, artifacts) {

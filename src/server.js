@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { openStore } from './core/policy/store.js';
 import { createDependencies } from './bootstrap.js';

@@ -30,6 +30,30 @@ Use `-InstallOnly` in PowerShell or `--install-only` with Node to set up the app
 
 For Cursor or Codex, select `-Client cursor` or `-Client codex`. Other clients that support local MCP servers can run `node` with the absolute path to CloudSkills' `src/server.js` as its argument. [Other client configurations](docs/CLIENTS.md)
 
+### Install as an npm package
+
+With Node.js 24, you can install CloudSkills globally from GitHub instead of keeping a downloaded folder:
+
+```powershell
+npm install -g github:jahmed-cloud/CloudSkills
+```
+
+Then set up each application folder. `--client` accepts `copilot`, `claude`, `cursor` or `codex`, and `--install-only` skips opening the client:
+
+```powershell
+cloudskills-install --client claude C:\src\my-app
+```
+
+The package adds three commands:
+
+| Command | What it does |
+| --- | --- |
+| `cloudskills-install` | Installs the skills and MCP configuration in an application folder, like the Windows installer |
+| `cloudskills-mcp` | Starts the MCP server. Add `--transport http` for HTTP. |
+| `cloudskills` | Runs `cloudskills audit` and `cloudskills board` from the command line, with the options in [Run without an AI client](#run-without-an-ai-client) |
+
+The package keeps your organization policy store in your user data folder, `%APPDATA%\CloudSkills` on Windows, so upgrades keep your imported controls. Set `CLOUDSKILLS_HOME` to use another folder. To upgrade, run the install command again. Use a global install rather than `npx`, because `npx` runs from a cache that npm may clear.
+
 ## Use it
 
 Open chat in your application folder. Type `/cloudskills`, a command and your request. Codex uses `$cloudskills` instead. You can also ask in plain words, such as "Use cloudskills to assess our production subscription".
@@ -157,6 +181,8 @@ Open `reports/demo/report.html` to see the sample review report. Each command wr
 | `report review` from a snapshot | `npm run audit -- --input examples/subscription.json --output reports/demo-2` |
 | `report board` | `npm run board-report -- --input examples/board-proposal.json --output reports/board-review` |
 | `assess` with live evidence | `npm run audit -- --subscription YOUR_SUBSCRIPTION_UUID --assessment --output reports/live` |
+
+With the npm package installed, use `cloudskills audit` and `cloudskills board` in place of `npm run audit --` and `npm run board-report --`, with paths to your own input files.
 
 The board example uses a synthetic proposal, [examples/board-proposal.json](examples/board-proposal.json). Copy it to describe your own workload. [Proposal format](.agents/skills/architecture-board/references/proposal-format.md)
 

@@ -2,9 +2,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { normalizeControl } from './engine.js';
+import { defaultPolicyDatabase } from '../paths.js';
 
 /** @returns {Promise<import('../interfaces/index.ts').IPolicyStore>} */
-export async function openStore(location = process.env.POLICY_DATABASE || 'knowledge/organization/policies.db') {
+export async function openStore(location = process.env.POLICY_DATABASE || defaultPolicyDatabase()) {
   const postgres = /^postgres(ql)?:\/\//.test(location);
   let db;
   if (postgres) { const { default: pg } = await import('pg'); db = new pg.Pool({ connectionString: location, max: 4 }); }

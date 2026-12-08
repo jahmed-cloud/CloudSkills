@@ -1,5 +1,5 @@
 import type { ICloudControl, ICloudCostResult, ICloudInventory, ICloudPolicy, ICloudProvider, ICloudReport, ICloudSnapshot, InventoryOptions } from '../../src/core/interfaces/index.ts';
-import type { AzureProvider } from '../../src/providers/azure/provider.ts';
+import type { AzureProvider } from '../../src/providers/azure/provider.js';
 
 // Compile-only boundary checks. A provider can satisfy these without an Azure SDK type.
 const genericSnapshot: ICloudSnapshot = {

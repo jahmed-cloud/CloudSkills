@@ -1,8 +1,11 @@
+#!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { defaultPolicyDatabase, installedAsPackage } from '../src/core/paths.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prompt = 'Use the cloudskills skill to design Azure infrastructure for this application. Read the project profile, repository and relevant Azure Policy evidence first. Ask me one unresolved decision at a time. Record decisions under services and use cloud-build to generate reviewable Terraform or Azure PowerShell after the design is ready.';
@@ -177,7 +180,7 @@ async function readWorkspaceFile(path) {
 function serverConfiguration(subscriptions) {
   return {
     type: 'stdio', command: process.execPath, args: [join(root, 'src', 'server.js')],
-    env: { AZURE_SUBSCRIPTIONS: subscriptions, POLICY_DATABASE: join(root, 'knowledge', 'organization', 'policies.db') },
+    env: { AZURE_SUBSCRIPTIONS: subscriptions, POLICY_DATABASE: defaultPolicyDatabase() },
   };
 }
 
@@ -279,6 +282,8 @@ async function saveConfiguration(workspace, config) {
 
 async function ensureDependencies() {
   if (Number(process.versions.node.split('.')[0]) !== 24) throw new Error('Install Node.js 24 to run the CloudSkills server.');
+  // npm installed the dependencies with the package, and a package has no lockfile to check against.
+  if (installedAsPackage) return;
   const { packages } = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
   const { dependencies } = packages[''];
   try {
@@ -324,7 +329,7 @@ try {
     options: { pick: { type: 'boolean' }, 'install-only': { type: 'boolean' }, subscriptions: { type: 'string' }, client: { type: 'string' } },
   });
   if (positionals.length + Number(Boolean(values.pick)) !== 1 || (values.client !== undefined && !Object.hasOwn(clients, values.client))) {
-    throw new Error(`Usage: node scripts/start-cloud-build.js [--client ${Object.keys(clients).join('|')}] [--subscriptions UUID[,UUID]] [--install-only] <application-folder>`);
+    throw new Error(`Usage: cloudskills-install [--client ${Object.keys(clients).join('|')}] [--subscriptions UUID[,UUID]] [--install-only] <application-folder>`);
   }
   const clientId = values.client ?? (values.pick ? pickClient() : 'copilot');
   const selected = clientId && (values.pick ? pickWorkspace() : positionals[0]);
@@ -356,6 +361,8 @@ try {
     console.log(`CloudSkills skills for ${client.name} are installed in ${skillParent}`);
     console.log(`MCP server configuration: ${join(workspace, ...client.config)}`);
     console.log(`Project preferences: ${profile}`);
+    if (installedAsPackage) console.log(`Organization policy store: ${defaultPolicyDatabase()}`);
+    if (root.split(sep).includes('_npx')) console.log('CloudSkills ran from the npx cache, which npm may clear. Install it with npm install -g so the MCP server path stays valid.');
     if (clientId === 'codex') console.log('Codex reads .codex/config.toml only in trusted projects. Trust this folder when Codex asks.');
     if (!values['install-only']) {
       try {
