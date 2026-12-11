@@ -1,0 +1,17 @@
+{
+  "currency": "USD",
+  "items": [
+    {
+      "item": "Linux VM",
+      "service": "Virtual Machines",
+      "region": "eastus",
+      "sku": "Standard_D2s_v5",
+      "meter": "D2s v5",
+      "product": "Virtual Machines Dsv5 Series",
+      "unit": "1 Hour",
+      "quantity": 730,
+      "unitPrice": 0.1,
+      "source": "Illustrative rate for offline testing"
+    }
+  ]
+}

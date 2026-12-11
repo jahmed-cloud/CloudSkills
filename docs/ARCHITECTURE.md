@@ -1,6 +1,6 @@
 # CloudSkills architecture
 
-CloudSkills separates provider-neutral infrastructure from native cloud behavior. Azure is the only registered provider; AWS and GCP directories are roadmap placeholders.
+CloudSkills separates provider-neutral infrastructure from native cloud behavior. Azure is the default. AWS and GCP implement [inventory and ownership reviews](REVIEW.md).
 
 ```mermaid
 flowchart TD
@@ -17,7 +17,7 @@ flowchart TD
     Audit --> Report[Core HTML and JSON reports]
     Core --> Policy[Core policy store and predicates]
     Policy --> Report
-    Registry -. planned .-> Future[AWS and GCP adapters]
+    Registry --> Other[AWS and GCP inventory]
 ```
 
 ## Layout and dependencies
@@ -32,7 +32,7 @@ flowchart TD
 | `src/core/cache/` | Bounded LRU cache and concurrent-load coalescing |
 | `src/core/diagrams/` | Generic graphs from normalized references; no inference from provider SDK objects |
 | `src/providers/azure/` | Azure authentication, ARM endpoints, collection, normalization, policy translation, analyzers, Terraform, tools, resources and prompts |
-| `src/providers/aws/`, `src/providers/gcp/` | Placeholders only |
+| `src/providers/aws/`, `src/providers/gcp/` | Native CLI and export readers |
 | `src/bootstrap.js` | Composition root: selects the Azure implementation and injects registry/store/tool registration |
 | `src/server.js`, `src/cli/` | MCP entry point and local audit orchestration |
 
@@ -79,6 +79,6 @@ HTML reports use an inline stylesheet, clear evidence/status presentation, respo
 - Terraform accepts `.tf.json` or `terraform show -json`, not raw HCL. It does not run providers or load modules from disk. Nine Azure service template kinds provide requirements/checklists and an explicit unevaluated policy status; they are starting configurations requiring workload-specific inputs and review. The CLI audit bundle writes one example for each of those kinds found in the inventory.
 - CLI HTML reports cover inventory checks. The opt-in `--assessment` flow produces a Markdown brief and JSON that add subscription-level policy states, RBAC, resource PIM, month-to-date cost and cached Advisor recommendations. Supplemental sources report their own status and preserve the partial result when an endpoint fails. Inventory remains required. Offline snapshots produce the same brief with live evidence marked uncollected.
 
-There are no deployment/remediation tools. AWS and GCP collection, checks and credentials are planned future work, not enabled features.
+There are no deployment/remediation tools. AWS and GCP use existing CLI credentials and explicit account allowlists. Native policy and billing integrations remain on the roadmap.
 
 

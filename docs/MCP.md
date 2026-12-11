@@ -1,6 +1,6 @@
 # MCP configuration and contracts
 
-Use `node src/server.js` for STDIO, or append `--transport http` for Streamable HTTP. `mcp/server/index.js` remains a compatible entry point. The server identifies itself as CloudSkills and preserves the original tool names. Azure is the only configured provider.
+Use `node src/server.js` for STDIO, or append `--transport http` for Streamable HTTP. `mcp/server/index.js` remains a compatible entry point. The server identifies itself as CloudSkills and preserves the original tool names. Azure is the default. See [review tools and provider limits](REVIEW.md).
 
 ## Client configuration
 

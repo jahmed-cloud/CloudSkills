@@ -15,4 +15,4 @@ Reopen `C:/Users/jahmed/Desktop/Junaid/CloudSkills` as the project folder. Renam
 
 Docker Compose deliberately retains its prior default project name `azureskills` to preserve existing named policy volumes after the folder rename. If you previously set a custom `COMPOSE_PROJECT_NAME`, retain it. Changing that name without moving the volume creates a separate policy store.
 
-No AWS/GCP runtime implementation is added by this migration; those provider folders remain roadmap placeholders.
+The AWS and GCP folders now implement [inventory and ownership reviews](REVIEW.md).

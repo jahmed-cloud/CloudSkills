@@ -5,7 +5,7 @@ description: Help users design and build Azure services from requirements, check
 
 # Cloud Service Builder
 
-Turn a user's workload requirements into a concrete service design, infrastructure code and an implementation checklist. Azure is the currently implemented provider. AWS and GCP adapters are planned; do not invent working tools for them.
+Turn a user's workload requirements into a concrete service design, infrastructure code and an implementation checklist. Generate infrastructure for Azure only. AWS and GCP support inventory and ownership reviews. For an existing Terraform plan, prefer local CLI validation against approved controls. Never paste a raw plan into chat.
 
 ## Guided design interview
 

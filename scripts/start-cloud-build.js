@@ -125,10 +125,31 @@ async function sameTree(left, right) {
   return true;
 }
 
-async function existingInstallation(source, destination) {
+import { createHash } from 'node:crypto';
+
+// Previous release fingerprints ignore platform line endings. Never replace custom files.
+const previousRelease = {
+  cloudskills: '8136366d4decca2a7f8ffb525537760cfca3f0a2a089bdb1478439e079dab891',
+  'cloud-build': '44da986bdae07ae124cab1bf208d185761ecbd22f0de160b4b8075ae3e06aeec',
+  'architecture-board': '4e5c58dc560d6e325e0b789e78af3d76a31effdb64215d6c876535e03985b4f0',
+};
+async function fingerprint(path) {
+  const hash = createHash('sha256');
+  for (const name of (await readdir(path)).sort()) {
+    const file = join(path, name);
+    const stat = await lstat(file);
+    if (!stat.isDirectory() && !stat.isFile()) throw new Error('Unexpected skill entry ' + file);
+    const data = stat.isDirectory() ? await fingerprint(file) : (await readFile(file, 'utf8')).replaceAll('\r\n', '\n');
+    hash.update(JSON.stringify([name, stat.isDirectory(), data]));
+  }
+  return hash.digest('hex');
+}
+
+async function existingInstallation(source, destination, name) {
   try {
     const entry = await lstat(destination);
     if (entry.isDirectory() && await sameTree(source, destination)) return true;
+    if (name && entry.isDirectory() && await fingerprint(destination) === previousRelease[name]) return 'upgrade';
     throw new Error(`The skill already exists and differs from this copy. Review ${destination} before replacing it.`);
   } catch (error) {
     if (error.code === 'ENOENT') return false;
@@ -348,10 +369,24 @@ try {
     for (const name of skillNames) {
       const source = join(root, '.agents', 'skills', name);
       const destination = join(skillParent, name);
-      if (!(await existingInstallation(source, destination))) skills.push({ source, destination });
+      const status = await existingInstallation(source, destination, name);
+      if (status !== true) skills.push({ source, destination, upgrade: status === 'upgrade' && name });
     }
     await ensureDependencies();
-    for (const { source, destination } of skills) await installSkill(source, destination);
+    for (const { source, destination, upgrade } of skills) {
+      if (!upgrade) { await installSkill(source, destination); continue; }
+      const backup = await mkdtemp(join(profileDirectory, 'previous-skills-'));
+      const previous = join(backup, upgrade);
+      await rename(destination, previous);
+      try {
+        if (await fingerprint(previous) !== previousRelease[upgrade]) throw new Error('Skill changed during update');
+        await installSkill(source, destination);
+      } catch (error) {
+        await rename(previous, destination);
+        throw error;
+      }
+      console.log('Previous version saved to ' + previous);
+    }
     if (!profileExists) {
       const example = JSON.parse(await readFile(join(root, 'examples', 'cloudskills-profile.json'), 'utf8'));
       if (subscriptions && !subscriptions.includes(',')) example.defaultSubscriptionId = subscriptions;

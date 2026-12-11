@@ -8,9 +8,18 @@ import { registerResources } from './resources.js';
 import { registerPrompts } from './prompts.js';
 import { readPolicyScope } from './policy-scope.js';
 
-export function registerAzureTools(server, provider) {
+import { reviewPlan } from './plan.js';
+import { estimate, estimateSchema } from './pricing.js';
+import { controlSchema } from '../../core/policy/engine.js';
+
+export function registerAzureTools(server, provider, store) {
   const azure = provider.reader;
   const tool = toolFactory(server);
+
+  tool('validate_terraform_plan', 'Review AzureRM changes against supplied or learned controls. Prefer local CLI for sensitive plans.', {
+    plan: z.record(z.string(), z.unknown()), controls: z.array(controlSchema).optional(),
+  }, async a => reviewPlan(a.plan, a.controls ?? await store.all()));
+  tool('estimate_azure_cost', 'Estimate monthly cost using supplied prices or Azure Retail Prices for specified meters.', estimateSchema.shape, a => estimate(a), { remote: true });
   const snapshotInput = { snapshot: snapshotSchema.optional(), subscriptions: subscriptions.optional() };
   async function snapshot(args) {
     if (Boolean(args.snapshot) === Boolean(args.subscriptions)) throw new Error('Choose exactly one of snapshot or subscriptions');

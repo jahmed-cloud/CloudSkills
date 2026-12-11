@@ -33,7 +33,9 @@ For an initial intake, default to `guidance` and omit an unknown author. For an 
 
 ## 3. Generate the brief
 
-Call the CloudSkills `generate_board_brief` tool with the proposal. It validates the proposal, counts decisions, policy constraints, risks and cost against budget, and lists the items the board must resolve. If the tool is unavailable, save the proposal and run `npm run board-report -- --input <proposal.json> --output <folder>` from the CloudSkills folder.
+For cost estimates, use `estimate_azure_cost` with confirmed quantities and exact meters or sourced rates. Copy its cost object and preserve the team budget. Leave unsupported amounts unknown.
+
+Call the CloudSkills `generate_board_brief` tool with the proposal. For requested exports, use the same proposal with format `pptx` or `pdf`, decode base64 into the corresponding file and verify it. Prefer the local CLI with `--export all` when both are requested or client output is limited. It validates the proposal, counts decisions, policy constraints, risks and cost against budget, and lists the items the board must resolve. If the tool is unavailable, save the proposal and run `npm run board-report -- --input <proposal.json> --output <folder>` from the CloudSkills folder.
 
 Save `board-brief.html` and the proposal as `board-proposal.json` in a `board/` folder inside the run folder. Choose a new folder rather than overwriting an earlier brief.
 

@@ -1,0 +1,12 @@
+[
+  {
+    "name": "//compute.googleapis.com/projects/sample-project/zones/us-central1-a/instances/orders",
+    "assetType": "compute.googleapis.com/Instance",
+    "resource": {
+      "location": "us-central1-a",
+      "data": {
+        "labels": {}
+      }
+    }
+  }
+]

@@ -30,7 +30,7 @@ The supplied synthetic subscription has six resources. Example/demo reports are 
 - Each push runs the Windows and Linux checks, PostgreSQL integration and Docker image build. Open the run for the commit you are testing to see each result. [GitHub Actions validation runs](https://github.com/jahmed-cloud/CloudSkills/actions/workflows/ci.yml)
 - Copilot setup follows current official documentation. Live Copilot skill/tool discovery with your organization configuration and Azure context needs a client session.
 - Terraform provider validation checks configuration against the installed provider schema. Review a plan, applicable policies and deployment prerequisites for the intended subscription and inputs.
-- AWS and GCP adapters are placeholders and have no live validation or supported runtime behavior.
+- AWS and GCP tests use native export fixtures. Live CLI access requires separate account verification.
 
 Record the exact command outputs when validating a deployment. Do not equate a passing fixture test suite or a generated report with full security, architecture or FinOps coverage.
 

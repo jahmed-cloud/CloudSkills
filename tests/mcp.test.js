@@ -16,12 +16,27 @@ test('real STDIO MCP client discovers and invokes offline tools, resources, and 
   const transport = new StdioClientTransport({ command: process.execPath, args: ['mcp/server/index.js'], cwd: process.cwd(), env: { ...process.env, POLICY_DATABASE: ':memory:', AZURE_SUBSCRIPTIONS: '' }, stderr: 'pipe' });
   try {
     await client.connect(transport);
-    const { tools } = await client.listTools(); assert.equal(tools.length, 24);
+    const { tools } = await client.listTools(); assert.equal(tools.length, 29);
     assert.equal(tools.find(t => t.name === 'learn_organization_policy').annotations.readOnlyHint, false);
     assert.equal(tools.find(t => t.name === 'azure_policy_scope').annotations.readOnlyHint, true);
     const review = await client.callTool({ name: 'azure_architecture_review', arguments: { snapshot: fixture, limit: 2 } });
     assert.ok(!review.isError); assert.equal(review.structuredContent.summary.fail, 4); assert.equal(review.structuredContent.evidence.nextOffset, 2);
     const learned = await client.callTool({ name: 'learn_organization_policy', arguments: { controls } }); assert.equal(learned.structuredContent.changed, 2);
+    const invoke = async (name, args) => {
+      const response = await client.callTool({ name, arguments: args });
+      assert.ok(!response.isError, response.content[0].text);
+      return response.structuredContent;
+    };
+    const example = async key => JSON.parse(await readFile('examples/' + key + '.json', 'utf8'));
+    const entries = await example('knowledge');
+    assert.equal((await invoke('import_organization_knowledge', { entries })).changed, 3);
+    assert.equal((await invoke('import_organization_knowledge', { entries })).changed, 0);
+    assert.equal((await invoke('search_organization_knowledge', { query: 'terraform' })).total, 1);
+    assert.equal((await invoke('validate_terraform_plan', { plan: await example('plan') })).counts.fail, 1);
+    assert.equal((await invoke('estimate_azure_cost', await example('estimate'))).monthlyEstimate, 73);
+    assert.deepEqual((await invoke('compare_architecture_drift', { baseline: fixture, current: fixture })).changes, []);
+    const pdf = await invoke('generate_board_brief', { proposal: board, format: 'pdf' });
+    assert.equal(Buffer.from(pdf.content, pdf.encoding).subarray(0, 4).toString(), '%PDF');
     const matched = await client.callTool({ name: 'compare_policy_baseline', arguments: { snapshot: fixture } }); assert.equal(matched.structuredContent.counts.fail, 2);
     const denied = await client.callTool({ name: 'azure_inventory', arguments: { subscriptions: ['00000000-0000-0000-0000-000000000001'] } }); assert.equal(denied.isError, true);
     const deniedPolicy = await client.callTool({ name: 'azure_policy_scope', arguments: { subscription: '00000000-0000-0000-0000-000000000001' } });
@@ -55,7 +70,7 @@ test('Streamable HTTP performs authenticated MCP exchange and rejects unsafe req
     });
     assert.equal(badHostStatus, 403);
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }));
-    assert.equal((await client.listTools()).tools.length, 24);
+    assert.equal((await client.listTools()).tools.length, 29);
     const result = await client.callTool({ name: 'generate_identity_diagram', arguments: { snapshot: fixture } }); assert.equal(result.structuredContent.edges.length, 1);
     assert.equal((await fetch(`${base}/mcp`, { headers: { Authorization: `Bearer ${token}` } })).status, 405);
   } finally { await client.close(); listener.closeAllConnections(); await new Promise(resolve => listener.close(resolve)); await store.close(); }

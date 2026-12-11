@@ -50,13 +50,34 @@ npm run board-report -- --team "Orders" --workload "Partner API" --describe "Par
 Open **reports/intake/board-brief.html**. Add `--approach` and `--decision` to describe your design and the question for the board. For a detailed brief with policy, risks and costs, edit a copy of [the sample proposal](examples/board-proposal.json) and pass it with `--input`. Choose a fresh output folder for each run.
 
 ```sh
-npm run board-report -- --input examples/board-proposal.json --output reports/board
+npm run board-report -- --input examples/board-proposal.json --export all --output reports/board
 npm run demo
 ```
+
+**Open `reports/board/board-brief.pptx` to present or share the PDF.** The same folder contains HTML and editable proposal JSON. In chat, ask for `/cloudskills report board export PowerPoint and PDF`.
 
 The demo writes a synthetic Azure review to `reports/demo/report.html`. It lists failures, missing evidence and resource types outside the current checks. [Service coverage](docs/CHECKS.md)
 
 ![Example Azure architecture review showing findings and coverage](docs/images/report-preview.png)
+
+## Check a design
+
+Run these from the CloudSkills folder after `npm ci`. All examples work offline. The sample plan deliberately fails one policy.
+
+```sh
+node src/cli/index.js doctor
+node src/cli/index.js plan --input examples/plan.json --policy examples/organization-controls.json
+node src/cli/index.js estimate --input examples/estimate.json
+node src/cli/index.js knowledge --input examples/knowledge.json
+node src/cli/index.js knowledge --query "private API"
+node src/cli/index.js audit --provider aws --input examples/aws.json --output reports/aws --save-snapshot
+node src/cli/index.js audit --provider gcp --input examples/gcp.json --output reports/gcp
+node src/cli/index.js drift --baseline reports/aws/inventory.json --input examples/aws.json --provider aws
+```
+
+Keep real Terraform plans private. AWS and GCP cover inventory and ownership. [Use real inputs, Azure retail prices, and CI checks](docs/REVIEW.md).
+
+**Update** a clean Git clone on Windows by double-clicking **Update-CloudSkills.cmd**. For ZIP installs, extract the new ZIP over the original folder and run the installer again. Restart the MCP client.
 
 <details>
 <summary>Install globally, assess a subscription or start Docker</summary>

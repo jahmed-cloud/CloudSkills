@@ -24,7 +24,7 @@ test('core MCP reports, diagrams and policy comparison operate on injected provi
   const [serverTransport, clientTransport] = InMemoryTransport.createLinkedPair();
   try {
     await server.connect(serverTransport); await client.connect(clientTransport);
-    assert.equal((await client.listTools()).tools.length, 9);
+    assert.equal((await client.listTools()).tools.length, 12);
     const report = await client.callTool({ name: 'generate_json_report', arguments: { provider: 'example', scope: { accountIds: ['example-account'] } } });
     assert.ok(!report.isError); assert.equal(JSON.parse(report.structuredContent.content).provider, 'example'); assert.deepEqual(collected, { accountIds: ['example-account'] });
     const graph = await client.callTool({ name: 'generate_architecture_diagram', arguments: { snapshot, maxNodes: 1 } });

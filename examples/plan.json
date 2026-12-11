@@ -1,0 +1,19 @@
+{
+  "format_version": "1.2",
+  "resource_changes": [
+    {
+      "address": "azurerm_key_vault.orders",
+      "mode": "managed",
+      "type": "azurerm_key_vault",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "after": {
+          "public_network_access_enabled": true,
+          "rbac_authorization_enabled": true
+        }
+      }
+    }
+  ]
+}

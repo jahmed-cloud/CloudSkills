@@ -2,7 +2,7 @@
 
 CloudSkills provides two independently configured capabilities: **skills** describe repeatable workflows; **MCP tools** collect evidence, evaluate supported controls and generate artifacts. Connect the MCP server and enable the relevant skill in your client. Installing one does not automatically configure the other.
 
-CloudSkills provides 16 workflows and 24 MCP tools for compatible clients. Azure is the implemented provider. AWS and GCP support is planned.
+CloudSkills provides 16 workflows and 29 MCP tools for compatible clients. Azure supports the full workflow. AWS and GCP support inventory and ownership.
 
 For an infrastructure design interview, use the following prompt in the application workspace:
 

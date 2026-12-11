@@ -35,7 +35,12 @@ export interface ICloudPolicy {
     controls: ICloudControl[]; unsupported: Array<{ id: string; reason: string }>;
   };
 }
+export interface OrganizationGuidance {
+  id: string; kind: 'pattern' | 'module' | 'standard'; title: string; guidance: string; source: string; version: string;
+}
 export interface IPolicyStore {
+  learn(entries: OrganizationGuidance[], knowledge: true): Promise<{ imported: number; changed: number; unchanged: number }>;
+  guidance(query?: string): Promise<{ total: number; entries: OrganizationGuidance[] }>;
   learn(controls: ICloudControl[]): Promise<{ imported: number; changed: number; unchanged: number }>;
   all(): Promise<ICloudControl[]>;
   search(query?: string, resourceType?: string, limit?: number): Promise<{ total: number; controls: ICloudControl[]; truncated: boolean }>;

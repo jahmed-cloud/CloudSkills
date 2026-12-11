@@ -1,0 +1,26 @@
+[
+  {
+    "id": "orders-pattern",
+    "kind": "pattern",
+    "title": "Private API",
+    "guidance": "Route partner requests through the shared gateway.",
+    "source": "Example platform guide",
+    "version": "1"
+  },
+  {
+    "id": "orders-name",
+    "kind": "standard",
+    "title": "Naming",
+    "guidance": "Use the workload and environment in the resource group name.",
+    "source": "Example naming guide",
+    "version": "1"
+  },
+  {
+    "id": "orders-module",
+    "kind": "module",
+    "title": "Private API Terraform module",
+    "guidance": "Check inputs for the network and owner before use.",
+    "source": "example/modules/private-api",
+    "version": "1.0.0"
+  }
+]

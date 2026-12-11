@@ -3,6 +3,10 @@ node_modules/
 *.db
 *.db-*
 coverage/
+*.tfplan
+*.tfstate*
+plan.json
+!examples/plan.json
 reports/*
 !reports/.gitkeep
 knowledge/organization/*
