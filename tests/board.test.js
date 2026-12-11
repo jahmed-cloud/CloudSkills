@@ -73,7 +73,7 @@ test('architecture review HTML charts the results and gives each finding one lin
   const html = htmlReport(provider.review(provider.normalize(fixture)));
   assert.doesNotMatch(markup(html), tagMarkup);
   assert.match(html, /<dt>Provider<\/dt><dd>Azure<\/dd>/);
-  assert.match(html, /aria-label="Check results: Passed 22, Failed 4, Needs evidence 1"/);
+  assert.match(html, /aria-label="Check results: Passed 23, Failed 4, Needs evidence 1"/);
   assert.match(html, /aria-label="Failed checks by severity: Critical 0, High 2, Medium 1, Low 1"/);
   assert.match(html, /Fix first<span class="count">4 failed checks<\/span>/);
   assert.match(html, /<span class="line-label">Evidence<\/span><span><code>properties\.publicNetworkAccess<\/code> is <code>Enabled<\/code>, expected <code>Disabled<\/code><\/span>/);
@@ -106,6 +106,16 @@ test('board-report CLI writes the brief and proposal once and explains invalid p
     assert.deepEqual((await readdir(join(output, 'brief'))).sort(), ['board-brief.html', 'board-proposal.json']);
     const saved = JSON.parse(await readFile(join(output, 'brief', 'board-proposal.json'), 'utf8'));
     assert.equal(saved.readiness.decisions.open, 1);
+    const intake = join(output, 'intake');
+    const draft = run('--describe', 'Track <orders> for partners.', '--team', 'Orders', '--output', intake);
+    assert.equal(draft.status, 0, draft.stderr);
+    const html = await readFile(join(intake, 'board-brief.html'), 'utf8');
+    assert.match(html, /Track &lt;orders&gt; for partners/);
+    assert.match(html, /Guidance only/);
+    assert.match(html, /Questions for review/);
+    const rerun = run('--input', join(intake, 'board-proposal.json'), '--output', join(output, 'revised'));
+    assert.equal(rerun.status, 0, rerun.stderr);
+    assert.equal(JSON.parse(rerun.stdout).contentHash, JSON.parse(draft.stdout).contentHash);
     const repeated = run('--input', 'examples/board-proposal.json', '--output', join(output, 'brief'));
     assert.equal(repeated.status, 1); assert.match(repeated.stderr, /EEXIST/);
     const invalid = join(output, 'invalid.json');

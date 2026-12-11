@@ -4,8 +4,8 @@
 
 | Kind | Source | Output |
 |---|---|---|
-| `review` | An assessment folder, a subscription UUID or a snapshot file | `report.html` and `report.json`: inventory configuration findings, evidence and limitations |
-| `board` | A design run folder | `board/board-brief.html` and `board/board-proposal.json`: a brief for an Architecture Board |
+| `review` | An assessment folder, a subscription UUID or a snapshot file | `report.html` and `report.json`: inventory configuration findings, evidence, resource types not checked and limitations |
+| `board` | A workload description or a design run folder | `board/board-brief.html` and `board/board-proposal.json` for the Architecture Board |
 
 An explicit kind wins. Without one, use `review` when only an assessment exists and `board` when only a design run exists. When both or neither exist, ask which report the user wants in one question.
 
@@ -19,6 +19,8 @@ An explicit kind wins. Without one, use `review` when only an assessment exists 
 Without an assessment, run the review for the target the user names. Offer `/cloudskills assess` for the wider evidence.
 
 ## Board brief
+
+For a new team, start directly from its description, even without a subscription. Use the architecture-board intake workflow, request guidance by default, and record unknowns as review questions. Save both artifacts and give the team the path to the HTML file for presentation or printing to PDF.
 
 Follow the architecture-board workflow. It builds a proposal from `requirements.md`, `decisions.md`, `policy-review.md` and any cloud-build files, keeps every recorded status, and calls `generate_board_brief`. Ask only for the decision requested of the board and the requested outcome when the record does not state them. If the architecture-board skill is not installed, build the proposal in the format that `generate_board_brief` describes and call the tool directly.
 

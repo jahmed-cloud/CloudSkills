@@ -167,6 +167,8 @@ Organization policy is not automatically imported at startup. Local control inge
 
 ## Other clients, HTTP and hosted agents
 
+For another local MCP client, run `node scripts/start-cloud-build.js --client generic "/path/to/application"`. Import the `cloudskills` entry from the application's `.cloudskills/mcp.json` using the client's configuration UI or file. The installer also places the workflow folders in `.agents/skills/`. If your client uses a different discovery folder, copy each complete skill folder there.
+
 For another MCP client, configure a local STDIO process with command `node`, argument `<absolute-project-root>/src/server.js`, the subscription allowlist and an absolute policy database path. Then follow that client's documented skill installation location. If it lacks Agent Skills support, provide the selected workflow as ordinary instructions and make its referenced files available; automatic skill selection and slash commands will not be available through MCP alone.
 
 If HTTP is required, run `npm run start:http`, configure `MCP_AUTH_TOKEN` with at least 32 random characters and exact allowed hosts, then connect to `/mcp` with `Authorization: Bearer <token>`. Check whether the client supports custom headers. CloudSkills supplies static bearer authentication, not an OAuth authorization server. Configure remote TLS/authentication according to [security boundaries](SECURITY.md); keep secrets out of committed client files. [Server setup](MCP.md).

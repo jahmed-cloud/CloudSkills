@@ -20,7 +20,7 @@ test('normalization is stable across ordering and rejects duplicate IDs', () => 
 });
 test('audit distinguishes observed failures from unknown properties', () => {
   const result = audit(fixture);
-  assert.equal(result.summary.fail, 4); assert.equal(result.summary.unknown, 1); assert.equal(result.summary.pass, 22);
+  assert.equal(result.summary.fail, 4); assert.equal(result.summary.unknown, 1); assert.equal(result.summary.pass, 23);
   assert.equal(result.findings.find(f => f.control === 'AZ-WEB-001').status, 'unknown');
   assert.equal(audit({ resources: [] }).summary.observedPassPercentage, null);
 });

@@ -7,6 +7,7 @@ import { resolve, dirname } from 'node:path';
 const usage = [
   'Usage: cloudskills audit (--input snapshot.json | --subscription UUID[,UUID] | --account ID[,ID]) [--provider azure] [--output reports/audit] [--policy controls.json] [--assessment] [--refresh] [--fail-on-findings]',
   '       cloudskills board --input proposal.json [--output reports/board-review]',
+  '       cloudskills board --describe "What the team is building" [--team "Team"] [--workload "Name"] [--approach "Proposed design"] [--decision "Board question"] [--output folder]',
   'From a clone, use npm run audit -- and npm run board-report -- instead of cloudskills audit and cloudskills board.',
 ].join('\n');
 
@@ -43,24 +44,33 @@ try {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: {
     input: { type: 'string' }, subscription: { type: 'string' }, account: { type: 'string' },
     provider: { type: 'string' }, output: { type: 'string' },
+    describe: { type: 'string' }, team: { type: 'string' }, workload: { type: 'string' }, decision: { type: 'string' }, approach: { type: 'string' },
     policy: { type: 'string' }, assessment: { type: 'boolean', default: false }, refresh: { type: 'boolean', default: false },
     'fail-on-findings': { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   } });
   if (values.help) {
     console.log(usage);
   } else if (positionals.length === 1 && positionals[0] === 'board') {
-    if (!values.input || values.subscription || values.account) throw new Error('Use board with --input proposal.json; see --help');
-    const { boardBrief, boardProposal } = await import('../core/reporting/board.js');
+    if (Boolean(values.input) === Boolean(values.describe) || values.subscription || values.account) {
+      throw new Error('Choose --input proposal.json or --describe "What the team is building". See --help.');
+    }
+    const { boardBrief, boardProposal, onboardingProposal } = await import('../core/reporting/board.js');
     let input;
-    try { input = JSON.parse(await readFile(values.input, 'utf8')); }
-    catch (error) { throw new Error(error.code === 'ENOENT' ? `Proposal not found: ${values.input}` : `Proposal is not valid JSON: ${values.input}`); }
+    if (values.describe) {
+      input = onboardingProposal(values);
+    } else {
+      if (values.team || values.workload || values.decision || values.approach) throw new Error('Use --team, --workload, --approach and --decision with --describe. For --input, edit the proposal file.');
+      try { input = JSON.parse((await readFile(values.input, 'utf8')).replace(/^\uFEFF/, '')); }
+      catch (error) { throw new Error(error.code === 'ENOENT' ? `Proposal not found: ${values.input}` : `Proposal is not valid JSON: ${values.input}`); }
+    }
     let brief;
     try { brief = boardProposal(input); }
     catch (error) { throw new Error(`Proposal does not match the board proposal format: ${(error.issues ?? []).map(issue => issue.path.join('.') || 'proposal').join(', ') || error.message}`); }
     const output = resolve(values.output ?? 'reports/board-review');
     await writeBundle(output, { 'board-brief.html': boardBrief(input), 'board-proposal.json': JSON.stringify({ ...brief.proposal, readiness: brief.readiness, contentHash: brief.contentHash }, null, 2) });
-    console.log(JSON.stringify({ output, brief: 'board-brief.html', unresolved: brief.readiness.unresolved.length, contentHash: brief.contentHash }, null, 2));
+    console.log(JSON.stringify({ output, brief: 'board-brief.html', openQuestions: brief.readiness.openQuestions.total, unresolved: brief.readiness.unresolved.length, contentHash: brief.contentHash }, null, 2));
   } else {
+    if (values.describe || values.team || values.workload || values.decision || values.approach) throw new Error('Use the board command for a workload description.');
     if (positionals.length !== 1 || positionals[0] !== 'audit' || [values.input, values.subscription, values.account].filter(Boolean).length !== 1) {
       throw new Error('Use audit with exactly one of --input, --subscription or --account, or board with --input; see --help');
     }
@@ -86,12 +96,16 @@ try {
       artifacts['assessment.json'] = JSON.stringify(assessment, null, 2);
       artifacts['assessment.md'] = assessmentMarkdown(assessment, report.findings);
     }
-    // Terraform examples remain an Azure capability, outside the generic report pipeline.
+    // Terraform examples remain an Azure capability, outside the generic report pipeline. One example per
+    // supported service kind found in the inventory, so the bundle matches what the subscription runs.
+    const limitations = [];
     if (provider.id === 'azure') {
-      const { terraformGenerate } = await import('../providers/azure/terraform.js');
-      for (const kind of ['storage', 'keyvault']) artifacts[`terraform/${kind}/main.tf.json`] = terraformGenerate({ name: 'cloudskillsexample', kind }).content;
+      const { terraformGenerate, terraformKindsFor } = await import('../providers/azure/terraform.js');
+      const kinds = terraformKindsFor(snapshot.resources);
+      for (const kind of kinds) artifacts[`terraform/${kind}/main.tf.json`] = terraformGenerate({ name: 'cloudskillsexample', kind }).content;
+      limitations.push(kinds.length ? 'Terraform examples cover the supported service kinds found in the inventory. They need workload-specific configuration and validation before use.' : 'No Terraform examples were written: no resource in the inventory matches a supported example kind.');
     }
-    artifacts['manifest.json'] = JSON.stringify({ provider: provider.id, snapshotHash: snapshot.contentHash, generatedAt: new Date().toISOString(), files: Object.keys(artifacts), limitations: ['Terraform examples need workload-specific configuration and validation before use.', assessment ? 'The HTML report contains inventory checks. Open assessment.md for supplemental coverage and findings.' : 'The HTML report covers inventory configuration. Use --assessment to collect supplemental Azure evidence.'] }, null, 2);
+    artifacts['manifest.json'] = JSON.stringify({ provider: provider.id, snapshotHash: snapshot.contentHash, generatedAt: new Date().toISOString(), files: Object.keys(artifacts), limitations: [...limitations, assessment ? 'The HTML report contains inventory checks. Open assessment.md for supplemental coverage and findings.' : 'The HTML report covers inventory configuration. Use --assessment to collect supplemental Azure evidence.'] }, null, 2);
     await writeBundle(output, artifacts);
     console.log(JSON.stringify({ output, provider: provider.id, ...report.summary, snapshotHash: snapshot.contentHash, ...(assessment && { assessment: assessment.liveEvidenceStatus }) }, null, 2));
     if (values['fail-on-findings'] && (report.summary.fail || policyResult?.results.some(r => r.status === 'fail'))) process.exitCode = 2;

@@ -88,7 +88,7 @@ export function assessmentBundle(report, baseline, subscriptions) {
     schemaVersion: '1.0',
     provider: report.provider,
     snapshotHash: report.snapshotHash,
-    inventory: { source: report.source, collectedAt: report.collectedAt, resourceCount: report.resourceCount, summary: report.summary, artifact: 'report.json' },
+    inventory: { source: report.source, collectedAt: report.collectedAt, resourceCount: report.resourceCount, summary: report.summary, resourceTypes: report.resourceTypes ?? [], artifact: 'report.json' },
     organizationBaseline: baseline ? { status: 'compared', artifact: 'organization-policy.json', observedFailures: baseline.results.filter(result => result.status === 'fail').length, unknown: baseline.results.filter(result => result.status === 'unknown').length } : { status: 'not-provided' },
     liveEvidenceStatus: sections.length === 0 ? 'offline' : sections.every(section => section.status === 'collected') ? 'collected' : 'incomplete',
     subscriptions,
@@ -120,11 +120,25 @@ const shown = value => (value === undefined || value === null ? null : typeof va
 const capital = value => { const text = String(value ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
 const firstSentence = value => { const text = String(value ?? '').trim(); const match = /^.{24,}?[.!?](?=\s+[A-Z(])/s.exec(text); return match ? match[0] : text; };
 
+const series = (values, word) => (values.length < 2 ? values.join('') : `${values.slice(0, -1).join(', ')} ${word} ${values.at(-1)}`);
+const either = values => series(values, 'or');
+
+/** What the control expects, in words: one value, any of several, or anything but one value. */
+function wanted({ expected, operator }) {
+  if (operator === 'notEquals') return `anything but ${code(shown(expected))}`;
+  if (Array.isArray(expected)) return either(expected.map(value => code(shown(value))));
+  if (expected === undefined || expected === null) return 'a value';
+  // A description such as "no subnet without a network security group" reads as text, not as a value.
+  const text = shown(expected);
+  return /\s/.test(text) ? markdown(text) : code(text);
+}
+
 /** One line of evidence: the property, what was observed and what the control expects. */
-function evidenceLine({ evidence: { path, expected, actual } }) {
-  const want = shown(expected);
-  const seen = shown(actual);
-  return `${code(path)} ${seen === null ? 'is not set' : `is ${code(seen)}`}, expected ${want === null ? 'a value' : code(want)}`;
+function evidenceLine({ evidence }) {
+  const list = evidence.actual;
+  if (Array.isArray(list) && list.length) return `${code(evidence.path)} includes ${series(list.map(item => code(shown(item))), 'and')}, expected ${wanted(evidence)}`;
+  const seen = shown(evidence.actual);
+  return `${code(evidence.path)} ${seen === null ? 'is not set' : `is ${code(seen)}`}, expected ${wanted(evidence)}`;
 }
 
 export function assessmentMarkdown(bundle, findings) {
@@ -147,6 +161,12 @@ export function assessmentMarkdown(bundle, findings) {
     }
     lines.push('');
     if (failed.length > 10) lines.push(`${failed.length - 10} more failed checks are listed in [report.html](report.html).`, '');
+  }
+  const unchecked = (inventory.resourceTypes ?? []).filter(type => !type.checked);
+  if (unchecked.length) {
+    lines.push('## Not checked', '', 'No service check in this review covers these resource types, so their settings were not reviewed.', '', '| Service | Resource type | Resources |', '| --- | --- | ---: |');
+    for (const { type, service, resources } of unchecked) lines.push(`| ${service ? markdown(service) : ''} | ${code(type)} | ${resources} |`);
+    lines.push('');
   }
   lines.push('## Organization baseline', '');
   lines.push(organizationBaseline.status === 'compared'

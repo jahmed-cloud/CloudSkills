@@ -30,6 +30,24 @@ export const terraformOptions = z.object({
   name: z.string().regex(/^[a-z][a-z0-9]{2,18}$/), location: z.string().regex(/^[a-z]+[a-z0-9]*$/).default('eastus'),
   kind: z.enum(['storage', 'keyvault', 'virtual-network', 'app-service', 'virtual-machine', 'sql-database', 'postgresql', 'aks', 'container-app']).default('storage'),
 });
+/** The example kind for each Azure resource type it covers, keyed by the lowercase type. */
+export const terraformKinds = {
+  'microsoft.storage/storageaccounts': 'storage',
+  'microsoft.keyvault/vaults': 'keyvault',
+  'microsoft.network/virtualnetworks': 'virtual-network',
+  'microsoft.web/sites': 'app-service',
+  'microsoft.compute/virtualmachines': 'virtual-machine',
+  'microsoft.sql/servers': 'sql-database',
+  'microsoft.sql/servers/databases': 'sql-database',
+  'microsoft.dbforpostgresql/flexibleservers': 'postgresql',
+  'microsoft.containerservice/managedclusters': 'aks',
+  'microsoft.app/containerapps': 'container-app',
+};
+/** Example kinds for the resources in a snapshot, in the order terraformOptions lists them. */
+export function terraformKindsFor(resources) {
+  const found = new Set(resources.map(resource => terraformKinds[String(resource.type).toLowerCase()]).filter(Boolean));
+  return terraformOptions.shape.kind.unwrap().options.filter(kind => found.has(kind));
+}
 export function terraformGenerate(input) {
   const { name, location, kind } = terraformOptions.parse(input);
   const configuration = {

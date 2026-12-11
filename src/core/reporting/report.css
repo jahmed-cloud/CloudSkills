@@ -109,6 +109,7 @@ table { width: 100%; border-collapse: collapse; font-size: 14px }
 caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .panel th, .panel td, details th, details td { text-align: left; vertical-align: top; padding: 9px 16px; border-top: 1px solid var(--grid) }
 .panel thead th, details thead th { font-size: 12px; font-weight: 600; color: var(--muted); border-top: 0 }
+.panel .num, details .num { text-align: right }
 td .sub { display: block; font-size: 13px; color: var(--muted); margin-top: 2px }
 .id { white-space: nowrap; font-variant-numeric: tabular-nums }
 details { margin-top: 12px }

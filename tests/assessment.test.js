@@ -47,7 +47,7 @@ test('assessment Markdown leads with numbers and gives each failed check one lin
   const provider = new AzureProvider(new AzureReader({ subscriptions: subscription, credential: { getToken: async () => ({ token: 'unused' }) } }));
   const report = provider.review(provider.normalize(fixture));
   const brief = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
-  assert.match(brief, /\| 6 \| 4 \| 1 \| 85% of 26 \|/);
+  assert.match(brief, /\| 6 \| 4 \| 1 \| 85% of 27 \|/);
   assert.match(brief, /\| Severity \| Finding \| Resource \| Evidence \| Suggestion \|/);
   assert.match(brief, /\| High \| Key Vault public network access \| prod-kv-001 \| `properties.publicNetworkAccess` is `Enabled`, expected `Disabled` \| Validate private endpoint and DNS connectivity before disabling public network access. \|/);
   assert.match(brief, /`tags.costCenter` is not set, expected `non-empty`/);

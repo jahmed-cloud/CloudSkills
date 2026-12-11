@@ -6,6 +6,27 @@ const text = (max = 2000) => z.string().trim().min(1).max(max);
 const optional = (max = 2000) => z.string().trim().max(max).optional();
 const level = z.enum(['high', 'medium', 'low']);
 
+// A short intake is a request for guidance. Only the team can supply the eventual design and evidence.
+export function onboardingProposal({ describe, team, workload, decision, approach }) {
+  return {
+    schemaVersion: '1.0',
+    workload: workload ?? 'Azure onboarding proposal',
+    preparedBy: team,
+    summary: describe,
+    decisionRequested: decision ?? 'Which Azure landing zone and design constraints should guide this workload?',
+    requestedOutcome: 'guidance',
+    architecture: { description: approach ?? 'The team needs guidance on service selection, data flows and shared infrastructure.' },
+    openQuestions: [
+      { question: 'Who will use the service, and what data will it store or process?' },
+      { question: 'Which subscription, region and network paths can the team use?' },
+      { question: 'Which policies and organization controls apply to the proposed services?' },
+      { question: 'What availability, recovery targets and monthly budget should guide sizing?' },
+    ],
+    sources: ['Team workload description'],
+    limitations: ['Azure inventory has yet to be verified.'],
+  };
+}
+
 /** A workload proposal assembled from the recorded design (requirements, decisions, policy review, design and cost notes). */
 export const boardProposalSchema = z.object({
   schemaVersion: z.literal('1.0'),
@@ -106,6 +127,24 @@ export function boardBrief(input) {
   const attention = p.requestedOutcome === 'approve' && r.unresolved.length
     ? `<p class="attention">The team asks for approval, but ${plural(r.unresolved.length, 'item is', 'items are')} unresolved. Consider approval with conditions or a deferral.</p>` : '';
   const ask = `<section class="ask" aria-labelledby="ask-heading"><p class="kind" id="ask-heading">Decision requested</p><p>${escape(p.decisionRequested)}</p><p class="outcome">Requested outcome: <strong>${outcomes[p.requestedOutcome]}</strong></p>${attention}</section>`;
+
+  const intake = p.requestedOutcome === 'guidance' && !p.cost && !p.policy.length && !p.risks.length &&
+    !p.decisions.length && !p.conditions.length && !p.requirements.length && !p.architecture.components.length;
+  if (intake) {
+    const questions = p.openQuestions.map(q => {
+      const owner = q.owner ? ` · ${escape(q.owner)}` : '';
+      return `<li>${escape(q.question)}${owner}${q.blocking ? ' · Blocks approval' : ''}</li>`;
+    }).join('');
+    return page(`Azure onboarding · ${p.workload}`, `<header><div><p class="kind">Architecture Board / Azure onboarding</p>
+      <h1>${escape(p.workload)}</h1></div><dl class="meta">${metadata.map(([k, v]) => `<div><dt>${k}</dt><dd>${escape(v)}</dd></div>`).join('')}</dl></header>
+      <p class="lede">${escape(p.summary)}</p>${ask}
+      ${section('design', 'Proposed approach', `<p>${escape(p.architecture.description)}</p>`)}
+      ${questions ? section('questions', 'Questions for review', `<div class="panel"><ol class="plain">${questions}</ol></div>`) : ''}
+      ${section('evidence', 'Evidence and gaps', `<p>No policy constraints were recorded. Policy coverage is unknown. No cost estimate was recorded. Risks still need review.</p>
+        ${p.limitations.map(item => `<p>${escape(item)}</p>`).join('')}
+        ${p.sources.length ? `<p class="note">Based on ${p.sources.map(escape).join(' · ')}</p>` : ''}`)}
+      <footer class="page-footer">Prepared with CloudSkills · ${sourceLink}</footer>`);
+  }
 
   const tiles = statTiles([
     ['Decisions', d.total, d.open ? `${d.open} open` : 'None open'],

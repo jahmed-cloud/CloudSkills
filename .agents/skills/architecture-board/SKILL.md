@@ -16,7 +16,7 @@ Use the run folder the user names. Otherwise look for the latest `services/<work
 - `policy-review.md` for each constraint, its source, effect and status.
 - `design.md`, `deployment-checklist.md`, `validation.md` and `operations.md` when cloud-build has produced them.
 
-If the user gives a workload description in chat or a document, use it for the summary and the decision requested. If there is no design record, say so and offer to run the cloudskills interview first. A brief built only from a chat description must say that in its limitations.
+For a new team with only a workload description, start a guidance brief directly. Use the supplied goal, team and proposed service details. Mark missing architecture, Azure scope, policy coverage, risk review and cost evidence as open. Identify the decision the board can help with. If the team has no specific request, ask for guidance on landing zone and design constraints. Save the brief under a fresh `services/<workload>/<run>/board/` folder even when there is no previous run. Include the team's description in sources and state the evidence gaps. A subscription, completed design interview and Azure login are optional for this intake.
 
 ## 2. Build the proposal
 
@@ -29,7 +29,7 @@ Write the proposal in the format described in [the proposal format](references/p
 - Put the files you read in `sources` and anything you could not read or verify in `limitations`.
 - Choose `requestedOutcome` with the user. If decisions are open or policy needs an exception, recommend `approve-with-conditions` or `defer` and say why.
 
-Ask the user only for what the brief cannot be built without: the decision requested of the board, and who prepared it if the record does not say.
+For an initial intake, default to `guidance` and omit an unknown author. For an approval request confirm the exact decision and conditions with the team.
 
 ## 3. Generate the brief
 

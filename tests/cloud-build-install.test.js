@@ -68,6 +68,20 @@ test('CloudSkills installer adds both skills, profile and MCP while preserving e
   }
 });
 
+test('generic installer exports portable settings and the board skill without launching an editor', async () => {
+  const application = await mkdtemp(join(tmpdir(), 'cloudskills generic '));
+  try {
+    const result = spawnSync(process.execPath, ['scripts/start-cloud-build.js', '--client', 'generic', application], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const config = JSON.parse(await readFile(join(application, '.cloudskills', 'mcp.json'), 'utf8'));
+    assert.equal(config.mcpServers.cloudskills.command, process.execPath);
+    assert.equal(config.mcpServers.cloudskills.env.AZURE_SUBSCRIPTIONS, '');
+    assert.match(await readFile(join(application, '.agents', 'skills', 'architecture-board', 'SKILL.md'), 'utf8'), /generate_board_brief/);
+  } finally {
+    await rm(application, { recursive: true, force: true });
+  }
+});
+
 test('Cloud Build passes the interview prompt to the VS Code CLI from the selected workspace', async () => {
   const application = await mkdtemp(join(tmpdir(), 'cloud-build editor '));
   const cliDirectory = join(application, 'mock-cli');

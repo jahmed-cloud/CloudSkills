@@ -22,7 +22,7 @@ export function registerAzureTools(server, provider) {
   }, { remote: true });
   tool('azure_resource_graph', 'Run a read-only Resource Graph KQL query in explicitly allowed subscriptions; returns a continuation token.', { subscriptions, query: z.string().min(1).max(20000), limit: z.number().int().min(1).max(1000).default(100), skipToken: z.string().optional() }, async a => azure.graph(a.subscriptions, a.query, a), { remote: true });
   for (const [name, category] of Object.entries({ azure_architecture_review: 'architecture', azure_security_audit: 'security', azure_identity_audit: 'identity', azure_network_audit: 'network', azure_waf_review: 'waf' })) {
-    tool(name, `Run selected ${category} checks. Missing evidence is unknown. WAF is a partial configuration review, not a certification.`, { ...snapshotInput, ...pagination, includePassed: z.boolean().default(false) }, async a => {
+    tool(name, `Run ${category} checks on common Azure services. Missing evidence is unknown. resourceTypes lists every resource type found and whether a service check covered it. WAF is a partial configuration review, not a certification.`, { ...snapshotInput, ...pagination, includePassed: z.boolean().default(false) }, async a => {
       const result = audit(await snapshot(a), category); const findings = result.findings.filter(f => a.includePassed || f.status !== 'pass');
       return { ...result, findings: undefined, evidence: page(findings, a.limit, a.offset) };
     }, { remote: true });

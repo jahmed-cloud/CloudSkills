@@ -8,7 +8,7 @@ Installs CloudSkills into an application and opens the selected AI client.
 param(
     [Parameter(Position = 0)]
     [string] $ApplicationFolder,
-    [ValidateSet('copilot', 'claude', 'cursor', 'codex')]
+    [ValidateSet('copilot', 'claude', 'cursor', 'codex', 'generic')]
     [string] $Client,
     [AllowEmptyString()]
     [string] $Subscriptions,
@@ -23,7 +23,7 @@ if (-not $node -or (& $node.Path --version) -notmatch '^v24\.') {
 
 $launcher = Join-Path $PSScriptRoot 'scripts/start-cloud-build.js'
 $launcherArgs = @()
-if ($PSBoundParameters.ContainsKey('Client')) { $launcherArgs += "--client=$Client" }
+if ($PSBoundParameters.ContainsKey('Client')) { $launcherArgs += "--client=" + $Client.ToLowerInvariant() }
 if ($PSBoundParameters.ContainsKey('Subscriptions')) { $launcherArgs += "--subscriptions=$Subscriptions" }
 if ($InstallOnly) { $launcherArgs += '--install-only' }
 

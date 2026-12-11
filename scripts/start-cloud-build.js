@@ -17,6 +17,7 @@ const clients = {
   claude: { name: 'Claude Code', command: 'claude', skills: ['.claude', 'skills'], config: ['.mcp.json'] },
   cursor: { name: 'Cursor', command: 'cursor', skills: ['.agents', 'skills'], config: ['.cursor', 'mcp.json'] },
   codex: { name: 'Codex', command: 'codex', skills: ['.agents', 'skills'], config: ['.codex', 'config.toml'] },
+  generic: { name: 'Other MCP client', skills: ['.agents', 'skills'], config: ['.cloudskills', 'mcp.json'] },
 };
 
 function powershell(script, options = {}) {
@@ -364,7 +365,15 @@ try {
     if (installedAsPackage) console.log(`Organization policy store: ${defaultPolicyDatabase()}`);
     if (root.split(sep).includes('_npx')) console.log('CloudSkills ran from the npx cache, which npm may clear. Install it with npm install -g so the MCP server path stays valid.');
     if (clientId === 'codex') console.log('Codex reads .codex/config.toml only in trusted projects. Trust this folder when Codex asks.');
-    if (!values['install-only']) {
+    if (clientId === 'generic') {
+      console.log('Import the cloudskills server entry from .cloudskills/mcp.json into your client. Then ask it to use the cloudskills skill.');
+      if (values.pick) {
+        powershell(`
+          Add-Type -AssemblyName System.Windows.Forms
+          [void][System.Windows.Forms.MessageBox]::Show('Import the cloudskills server from .cloudskills/mcp.json in your application folder. Skills are in .agents/skills.', 'CloudSkills installed')
+        `);
+      }
+    } else if (!values['install-only']) {
       try {
         openClient(clientId, workspace);
       } catch {

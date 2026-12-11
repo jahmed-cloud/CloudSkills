@@ -21,6 +21,11 @@ test('CLI generates consistent report bundle and CI failure exit status', async 
     assert.equal(assessment.organizationBaseline.status, 'compared');
     assert.ok(manifest.files.includes('assessment.md'));
     assert.match(await readFile(join(output, 'assessment.md'), 'utf8'), /local snapshot/);
+    assert.match(await readFile(join(output, 'assessment.md'), 'utf8'), /## Not checked/);
+    // One Terraform example per supported service kind in the snapshot, and none for kinds it lacks.
+    assert.deepEqual(manifest.files.filter(file => file.startsWith('terraform/')), ['storage', 'keyvault', 'virtual-network', 'app-service'].map(kind => `terraform/${kind}/main.tf.json`));
+    assert.deepEqual((await readdir(join(output, 'terraform'))).sort(), ['app-service', 'keyvault', 'storage', 'virtual-network']);
+    assert.match(manifest.limitations[0], /supported service kinds found in the inventory/);
     assert.ok((await readFile(join(output, 'network.mmd'), 'utf8')).includes('-->'));
     const repeated = spawnSync(process.execPath, args, { encoding: 'utf8' }); assert.equal(repeated.status, 1); assert.ok(repeated.stderr.includes('EEXIST'));
   } finally { await rm(output, { recursive: true, force: true }); }

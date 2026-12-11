@@ -44,7 +44,8 @@ export interface IPolicyStore {
 export interface IFinding {
   id: string; control: string; resourceId: string; resourceName: string; category: string;
   severity: string; status: 'pass' | 'fail' | 'unknown'; title: string;
-  evidence: { path: string; expected: unknown; actual: unknown };
+  /** `operator` is absent for an exact match, `in` when any value in `expected` passes, `notEquals` when `expected` fails. */
+  evidence: { path: string; expected: unknown; actual: unknown; operator?: 'in' | 'notEquals' };
   recommendation: string; source: string;
 }
 export interface ICloudReport {
@@ -52,6 +53,8 @@ export interface ICloudReport {
   collectedAt: string | null; snapshotHash: string; resourceCount: number;
   summary: { pass: number; fail: number; unknown: number; evaluated: number; total: number; observedPassPercentage: number | null };
   findings: IFinding[]; limitations: string[];
+  /** Every resource type found, with its display name when known, its resource count and whether a service check ran on it. */
+  resourceTypes?: Array<{ type: string; service?: string; resources: number; checked: boolean }>;
 }
 export interface ICloudProvider extends ICloudInventory, ICloudCost, ICloudPolicy {
   readonly id: string;

@@ -70,13 +70,13 @@ HTML reports use an inline stylesheet, clear evidence/status presentation, respo
 
 ## Coverage boundaries
 
-- Azure rules cover selected Key Vault, Storage, App Service and NSG settings plus sample governance tags.
+- Azure rules cover selected settings of 26 common services, including subnets without an NSG and broad NSG management rules, plus sample governance tags. [Service checks](CHECKS.md) lists each one. Reports list every resource type that no rule covers as not checked.
 - WAF reuses these configuration checks. Reliability, operations, performance and cost trade-offs require workload requirements and further evidence.
 - RBAC flags selected privileged built-in roles; custom role definitions, group membership and inherited management-group assignments are outside coverage.
 - Resource PIM reviews assignment instances for absent end times; Entra directory PIM and activation policy are outside coverage.
 - Cost data is actual month-to-date, grouped by currency, with top resources. There are no utilization or savings estimates.
 - Azure Policy state reads use Azure's evaluated states. Local native-definition imports support a narrow subset and do not resolve full assignments, initiatives, exemptions or scope applicability.
-- Terraform accepts `.tf.json` or `terraform show -json`, not raw HCL. It does not run providers or load modules from disk. Nine Azure service template kinds provide requirements/checklists and an explicit unevaluated policy status; they are starting configurations requiring workload-specific inputs and review.
+- Terraform accepts `.tf.json` or `terraform show -json`, not raw HCL. It does not run providers or load modules from disk. Nine Azure service template kinds provide requirements/checklists and an explicit unevaluated policy status; they are starting configurations requiring workload-specific inputs and review. The CLI audit bundle writes one example for each of those kinds found in the inventory.
 - CLI HTML reports cover inventory checks. The opt-in `--assessment` flow produces a Markdown brief and JSON that add subscription-level policy states, RBAC, resource PIM, month-to-date cost and cached Advisor recommendations. Supplemental sources report their own status and preserve the partial result when an endpoint fails. Inventory remains required. Offline snapshots produce the same brief with live evidence marked uncollected.
 
 There are no deployment/remediation tools. AWS and GCP collection, checks and credentials are planned future work, not enabled features.
