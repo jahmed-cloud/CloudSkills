@@ -17,7 +17,7 @@ export function terraformAnalyze(document) {
   return { resourceCount: resources.length, resources: resources.map(r => ({ address: r.address, type: r.type })),
     findings: resources.flatMap(r => {
       const checks = {
-        azurerm_storage_account: [['https_traffic_only_enabled', true], ['min_tls_version', 'TLS1_2'], ['allow_nested_items_to_be_public', false], ['public_network_access_enabled', false]],
+        azurerm_storage_account: [['https_traffic_only_enabled', true], ['min_tls_version', 'TLS1_2'], ['allow_nested_items_to_be_public', false], ['public_network_access_enabled', false], ['shared_access_key_enabled', false]],
         azurerm_key_vault: [['purge_protection_enabled', true], ['public_network_access_enabled', false], ['rbac_authorization_enabled', true]],
       };
       return (checks[r.type] || []).map(([field, expected]) => {

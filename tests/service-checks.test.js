@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { audit, evaluate, rules } from '../src/providers/azure/analyzers.js';
 import { serviceName } from '../src/providers/azure/names.js';
+import { wording } from '../src/providers/azure/wording.js';
 import { htmlReport } from '../src/core/reporting/index.js';
 import { assessmentBundle, assessmentMarkdown } from '../src/providers/azure/assessment.js';
 import { terraformKindsFor } from '../src/providers/azure/terraform.js';
@@ -39,6 +40,7 @@ test('service checks have unique IDs, lowercase types, a name and a Microsoft Le
   for (const rule of rules) {
     assert.equal(rule.type, rule.type.toLowerCase(), rule.id);
     assert.ok(serviceName(rule.type), `${rule.type} has a display name`);
+    assert.ok(wording[rule.id]?.problem && wording[rule.id].impact, `${rule.id} says what is wrong and why it matters`);
     assert.match(rule.source, /^https:\/\/learn\.microsoft\.com\/azure\//, rule.id);
     assert.ok(['security', 'network', 'identity', 'reliability', 'cost'].includes(rule.category), rule.id);
     assert.equal(rule.operator === 'in', Array.isArray(rule.expected), `${rule.id} uses 'in' exactly when it lists several values`);
@@ -71,12 +73,12 @@ test('service checks pass on any listed value, fail on a forbidden value and ski
   ]);
   // Evidence reads as one line whatever the operator.
   const html = htmlReport(report);
-  assert.match(html, /<code>sku\.name<\/code> is <code>Basic<\/code>, expected <code>Standard<\/code> or <code>StandardV2<\/code>/);
-  assert.match(html, /<code>properties\.diskState<\/code> is <code>Unattached<\/code>, expected anything but <code>Unattached<\/code>/);
+  assert.match(html, /<code>sku\.name<\/code> is <code>Basic<\/code>, should be <code>Standard<\/code> or <code>StandardV2<\/code>/);
+  assert.match(html, /<code>properties\.diskState<\/code> is <code>Unattached<\/code>, should not be <code>Unattached<\/code>/);
   assert.match(html, /<tr><td><\/td><td><code>microsoft\.contoso\/widgets<\/code><\/td><td class="num">1<\/td><\/tr>/, 'a type without a name shows the type alone');
   const brief = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
-  assert.match(brief, /`properties.networkAccessPolicy` is `AllowAll`, expected `DenyAll` or `AllowPrivate`/);
-  assert.match(brief, /`properties.diskState` is `Unattached`, expected anything but `Unattached`/);
+  assert.match(brief, /`properties.networkAccessPolicy` is `AllowAll`, should be `DenyAll` or `AllowPrivate`/);
+  assert.match(brief, /`properties.diskState` is `Unattached`, should not be `Unattached`/);
 });
 
 test('network checks skip subnets Azure manages, retired SKUs fail and Basic firewall policies are skipped', () => {
@@ -93,9 +95,9 @@ test('network checks skip subnets Azure manages, retired SKUs fail and Basic fir
   assert.ok(report.resourceTypes.find(t => t.type === 'microsoft.network/firewallpolicies').checked, 'the Standard policy was checked');
   // A list of items at fault reads as names, not JSON.
   const html = htmlReport(report);
-  assert.match(html, /<code>properties\.subnets<\/code> includes <code>data<\/code> and <code>jobs<\/code>, expected no subnet without a network security group/);
+  assert.match(html, /<code>properties\.subnets<\/code> includes <code>data<\/code> and <code>jobs<\/code>, should have no subnet without a network security group/);
   const brief = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
-  assert.match(brief, /`properties.subnets` includes `data` and `jobs`, expected no subnet without a network security group \|/);
+  assert.match(brief, /`properties.subnets` includes `data` and `jobs`, should have no subnet without a network security group \|/);
   // An unreturned subnet list is unknown, not a pass.
   assert.equal(service(audit({ resources: [resource('Microsoft.Network/virtualNetworks', 'bare', {})] }))['AZ-VNET-001 bare'], 'unknown');
 });
@@ -109,7 +111,7 @@ test('reports chart and list the resource types that no service check covers', (
   assert.match(html, /aria-label="Resources with service checks: Checked 5, Not checked 1"/);
   assert.match(html, /Not checked<span class="count">1 resource type, 1 resource<\/span>/);
   assert.match(html, /<tr><td>Managed identity<\/td><td><code>microsoft\.managedidentity\/userassignedidentities<\/code><\/td><td class="num">1<\/td><\/tr>/);
-  assert.match(html, /<code>properties\.securityRules<\/code> includes <code>allow-ssh<\/code>, expected no inbound SSH or RDP allow rule from any source/);
+  assert.match(html, /<code>properties\.securityRules<\/code> includes <code>allow-ssh<\/code>, should have no inbound SSH or RDP allow rule from any source/);
   assert.ok(html.indexOf('id="fix"') < html.indexOf('id="not-checked"'), 'failed checks come before the not-checked list');
   const brief = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
   assert.match(brief, /## Not checked\n\nNo service check in this review covers these resource types, so their settings were not reviewed\.\n\n\| Service \| Resource type \| Resources \|\n\| --- \| --- \| ---: \|\n\| Managed identity \| `microsoft.managedidentity\/userassignedidentities` \| 1 \|/);
@@ -117,6 +119,25 @@ test('reports chart and list the resource types that no service check covers', (
   // Without coverage data, such as a report from before this field, nothing is added.
   const { resourceTypes, ...older } = report;
   assert.doesNotMatch(htmlReport(older), /Not checked|with service checks/);
+});
+
+test('shared keys, soft delete, old TLS and plain FTP are reported in plain words', () => {
+  const weak = [
+    resource('Microsoft.Storage/storageAccounts', 'st1', { properties: { allowSharedKeyAccess: true, networkAcls: { defaultAction: 'Allow' } } }),
+    resource('Microsoft.Storage/storageAccounts', 'st2', {}),
+    resource('Microsoft.KeyVault/vaults', 'kv1', { properties: { enableSoftDelete: false } }),
+    resource('Microsoft.Web/sites', 'web1', { properties: { siteConfig: { minTlsVersion: '1.0', ftpsState: 'AllAllowed' } } }),
+  ];
+  // The security audit alone must find all four, not only the full architecture review.
+  const report = audit({ resources: weak }, 'security');
+  const problems = report.findings.filter(f => f.status === 'fail').map(f => `${f.service} ${f.resourceName}: ${f.problem}`).sort();
+  assert.deepEqual(problems, ['App Service or Functions app web1: Old TLS versions are allowed', 'App Service or Functions app web1: Plain FTP is allowed', 'Key Vault kv1: Soft delete is turned off', 'Storage account st1: Shared key access is allowed']);
+  assert.match(report.findings.find(f => f.control === 'AZ-ST-005' && f.resourceName === 'st2').note, /stays allowed until then/);
+  // A security-related setting without a check is named, never silently skipped, and its value is not repeated.
+  assert.deepEqual(report.unreviewedSettings, [{ type: 'microsoft.storage/storageaccounts', service: 'Storage account', path: 'properties.networkAcls.defaultAction', resources: 1 }]);
+  assert.match(htmlReport(report), /Settings not reviewed<span class="count">1 setting<\/span>/);
+  assert.match(assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings), /## Settings not reviewed[^#]+properties\.networkAcls\.defaultAction/);
+  assert.ok(report.limitations.some(l => /ran only the security checks/.test(l)));
 });
 
 test('Terraform examples follow the service kinds found in the inventory', () => {

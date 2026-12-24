@@ -8,13 +8,13 @@
       "id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.KeyVault/vaults/prod-kv-001",
       "name": "prod-kv-001", "type": "Microsoft.KeyVault/vaults", "location": "eastus",
       "tags": {"environment": "prod", "owner": "platform"},
-      "properties": {"publicNetworkAccess": "Enabled", "enableRbacAuthorization": false, "enablePurgeProtection": true}
+      "properties": {"publicNetworkAccess": "Enabled", "enableRbacAuthorization": false, "enablePurgeProtection": true, "enableSoftDelete": true}
     },
     {
       "id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Storage/storageAccounts/prodstorage001",
       "name": "prodstorage001", "type": "Microsoft.Storage/storageAccounts", "location": "eastus",
       "tags": {"environment": "prod", "owner": "data", "costCenter": "CC-01"},
-      "properties": {"supportsHttpsTrafficOnly": true, "allowBlobPublicAccess": false, "minimumTlsVersion": "TLS1_2", "publicNetworkAccess": "Disabled"}
+      "properties": {"supportsHttpsTrafficOnly": true, "allowBlobPublicAccess": false, "minimumTlsVersion": "TLS1_2", "publicNetworkAccess": "Disabled", "allowSharedKeyAccess": false, "allowCrossTenantReplication": false}
     },
     {
       "id": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Network/networkSecurityGroups/workload-nsg",
@@ -38,7 +38,7 @@
       "name": "workload-app", "type": "Microsoft.Web/sites", "location": "eastus",
       "tags": {"environment": "prod", "owner": "app", "costCenter": "CC-01"},
       "identity": {"type": "UserAssigned", "userAssignedIdentities": {"/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.ManagedIdentity/userAssignedIdentities/workload-id": {}}},
-      "properties": {"virtualNetworkSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Network/virtualNetworks/workload-vnet/subnets/apps"}
+      "properties": {"siteConfig": {"minTlsVersion": "1.2", "scmMinTlsVersion": "1.2", "ftpsState": "FtpsOnly", "remoteDebuggingEnabled": false}, "virtualNetworkSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Network/virtualNetworks/workload-vnet/subnets/apps"}
     }
   ]
 }

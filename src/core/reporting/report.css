@@ -91,7 +91,7 @@ h2 .count { font-size: 13px; font-weight: 400; color: var(--muted) }
 .item-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; margin-bottom: 4px }
 .item h3 { font-size: 15px; font-weight: 600; line-height: 22px }
 .item-where { font-size: 13px; color: var(--muted); line-height: 22px }
-.line { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; font-size: 14px; margin-top: 2px }
+.line { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; font-size: 14px; margin-top: 2px }
 .line-label { font-size: 13px; color: var(--muted); line-height: 21px }
 .sev { display: inline-flex; align-items: flex-end; gap: 2px; height: 14px }
 .sev span { width: 3px; border-radius: 1px; background: #dedede }

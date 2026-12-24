@@ -36,10 +36,10 @@ When a tool fails or Azure returns 403, record the area as not assessed with the
 Create `assessments/<target>/<UTC timestamp>/` in the working folder. Use the environment name, subscription name or snapshot file name for `<target>`, in a form that is safe as a folder name. Never overwrite an earlier run. Save:
 
 - `assessment.md`, with these sections:
-  1. **Summary.** One table row of headline numbers: resources reviewed, failed checks, checks needing evidence, the evaluated pass rate and month-to-date cost by currency. Add scope, collection time and snapshot hash on one line under it.
-  2. **Fix first.** A table with Severity, Finding, Resource, Evidence and Suggestion, ordered by severity. Evidence is one line: the property, the observed value and the expected value, such as `properties.publicNetworkAccess` is `Enabled`, expected `Disabled`. Suggestion is one line: the next action.
+  1. **Summary.** Two or three plain sentences: how many resources were reviewed, how many settings need fixing by severity, how many could not be confirmed, and month-to-date cost by currency. Add scope, collection time and snapshot hash on one line under it.
+  2. **Fix first.** A table with Severity, What is wrong, Where, Why it matters, What to do and Setting, ordered by severity. Take the wording from the `problem` and `impact` of each finding. Setting is the proof in one line, such as `properties.publicNetworkAccess` is `Enabled`, should be `Disabled`. Put missing tags in one short list after the table, so they do not hide security problems.
   3. **Evidence gaps.** One row per unknown check or area not assessed, with one line on what would close it.
-  4. **Not checked.** A table of the review tools' `resourceTypes` entries with `checked` false: resource type and resource count. No service check covers them, so never describe them as passing.
+  4. **Not checked.** The `unreviewedSettings` entries, which are security-related settings that no check reads, and a table of the review tools' `resourceTypes` entries with `checked` false: resource type and resource count. No service check covers them, so never describe them as passing.
   5. **Policy and access.** Evaluated policy states, assignments and exemptions at the scope, privileged role assignments and PIM assignments without an end time. Present roles as review candidates, not violations.
   6. **Cost.** Totals by currency and the top resources. Do not add currencies together or claim savings without a measured baseline.
   7. **Diagrams.** Links to the diagram files, noting that missing edges do not prove isolation.

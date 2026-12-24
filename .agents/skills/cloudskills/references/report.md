@@ -14,7 +14,7 @@ An explicit kind wins. Without one, use `review` when only an assessment exists 
 1. Use the same input as the assessment: `subscriptions: ["<UUID>"]` for a live target, or the snapshot file's content as `snapshot`. Never pass a paginated review response as `report`. It is not a complete report object.
 2. Call `generate_html_report` and `generate_json_report` with that same input.
 3. Save both files in the assessment folder. If that folder already has a `report.html`, create a new timestamped folder instead.
-4. Tell the user the file path, the number of failed checks and checks that need evidence, and the evaluated pass rate. Say that the HTML covers inventory configuration checks only. RBAC, PIM, policy states and cost stay in `assessment.md`. The pass rate is not a compliance score.
+4. Tell the user the file path, how many settings need fixing, how many could not be confirmed, and any settings listed as not reviewed. Say that the HTML covers inventory configuration checks only. RBAC, PIM, policy states and cost stay in `assessment.md`. The percentage of settings that are fine is not a compliance score.
 
 Without an assessment, run the review for the target the user names. Offer `/cloudskills assess` for the wider evidence.
 
@@ -26,7 +26,7 @@ Follow the architecture-board workflow. It builds a proposal from `requirements.
 
 ## Writing style
 
-The generated HTML leads with headline numbers and charts, then gives each failed control one line of evidence and one line of suggestion. It states status, severity and outcome in words, and its footer links to the CloudSkills repository as the source. Match it in chat and in any Markdown you write about the report: the numbers, then one line per item, with no preamble or recap. Do not add tag-style labels such as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH] or emoji status icons.
+The generated HTML opens with the result in plain sentences, followed by headline numbers and charts. Each problem then says what is wrong, why it matters and what to do, with the setting as proof. It states status, severity and outcome in words, and its footer links to the CloudSkills repository as the source. Match it in chat and in any Markdown you write about the report: the result in a sentence or two, then one item per problem, with no preamble or recap. Do not add tag-style labels such as badges, pills, chips, colored labels, hashtags, bracketed markers such as [HIGH] or emoji status icons.
 
 Reports are local files. Sharing them is the user's decision, and this command does not send them anywhere.
 

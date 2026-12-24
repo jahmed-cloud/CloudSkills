@@ -28,6 +28,15 @@ test('Resource Graph collects all pages and caches a normalized snapshot', async
   const result = await reader.inventory([id]); assert.equal(result.resources.length, 2); assert.equal(calls[1].options.$skipToken, 'next');
   assert.equal((await reader.inventory([id])).cached, true); assert.equal(calls.length, 2);
 });
+test('App Service TLS and FTP settings are read from their own Resource Graph table', async () => {
+  const site = `/subscriptions/${id}/resourceGroups/rg/providers/Microsoft.Web/sites/web1`;
+  const reader = configs => new AzureReader({ subscriptions: id, credential, fetcher: async (url, options) => (JSON.parse(options.body).query.startsWith('AppServiceResources') ? configs()
+    : json({ data: [{ id: site, name: 'web1', type: 'microsoft.web/sites', properties: { httpsOnly: true, siteConfig: { minTlsVersion: null } } }] })) });
+  const found = await reader(() => json({ data: [{ id: `${site.toLowerCase()}/config/web`, properties: { MinTlsVersion: '1.0', FtpsState: 'AllAllowed', PublishingUsername: '$web1' } }] })).inventory([id]);
+  assert.deepEqual(found.resources[0].properties, { httpsOnly: true, siteConfig: { minTlsVersion: '1.0', ftpsState: 'AllAllowed' } }, 'only the reviewed settings are kept');
+  const denied = await reader(() => new Response('', { status: 403 })).inventory([id]);
+  assert.equal(denied.resources.length, 1); assert.match(denied.limitations[0], /could not be read/);
+});
 test('Resource Graph refuses silent truncation and repeated continuation', async () => {
   const reader = new AzureReader({ subscriptions: id, credential, fetcher: async () => json({ data: [], resultTruncated: true }) });
   await assert.rejects(reader.inventory([id]), /truncated/);

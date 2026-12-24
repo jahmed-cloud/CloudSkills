@@ -7,6 +7,10 @@ const ARM = 'https://management.azure.com';
 const GRAPH_PATH = '/providers/Microsoft.ResourceGraph/resources?api-version=2024-04-01';
 const ARM_LIST_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(Authorization\/(roleAssignments|roleAssignmentScheduleInstances|roleEligibilityScheduleInstances|policyDefinitions)|Advisor\/recommendations)\?/;
 const ARM_QUERY_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(CostManagement\/query|PolicyInsights\/policyStates\/latest\/queryResults)\?/;
+// Resource Graph keeps these App Service settings in a separate table, under names such as MinTlsVersion.
+// The site record itself leaves them empty.
+const SITE_CONFIG_QUERY = "AppServiceResources | where type =~ 'microsoft.web/sites/config' | project id, properties | order by id asc";
+const SITE_SETTINGS = ['minTlsVersion', 'scmMinTlsVersion', 'ftpsState', 'remoteDebuggingEnabled'];
 export class AzureReader {
   constructor({ credential, fetcher = fetch, subscriptions = process.env.AZURE_SUBSCRIPTIONS || '', delay = ms => new Promise(r => setTimeout(r, ms)), cache = new Cache(), maxPages = 100, maxResources = 50000 } = {}) {
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || !Number.isSafeInteger(maxResources) || maxResources < 1 || maxResources > 50000) throw new Error('Invalid Azure collection bounds');
@@ -65,6 +69,25 @@ export class AzureReader {
     }
     throw new Error('Azure pagination exceeded its safe limit');
   }
+  /** Adds TLS, FTP and debugging settings to the App Service resources. Returns a limitation when they cannot be read. */
+  async addSiteSettings(ids, resources) {
+    const sites = new Map(resources.filter(r => String(r.type).toLowerCase() === 'microsoft.web/sites').map(r => [r.id.toLowerCase(), r]));
+    if (!sites.size) return [];
+    try {
+      for await (const page of this.graphPages(ids, SITE_CONFIG_QUERY)) {
+        for (const { id, properties } of page.data) {
+          const site = sites.get(String(id).toLowerCase().split('/config/')[0]);
+          if (!site || !properties) continue;
+          const values = new Map(Object.entries(properties).map(([key, value]) => [key.toLowerCase(), value]));
+          const read = SITE_SETTINGS.map(name => [name, values.get(name.toLowerCase())]).filter(([, value]) => (value ?? null) !== null);
+          site.properties = { ...site.properties, siteConfig: { ...site.properties?.siteConfig, ...Object.fromEntries(read) } };
+        }
+      }
+      return [];
+    } catch {
+      return ['App Service TLS, FTP and remote debugging settings could not be read, so they are reported as not confirmed.'];
+    }
+  }
   /**
    * @param {string[]} subscriptions
    * @param {import('../../core/interfaces/index.ts').InventoryOptions} [options]
@@ -79,7 +102,8 @@ export class AzureReader {
       for await (const page of this.graphPages(ids, 'Resources | project id, name, type, location, subscriptionId, resourceGroup, tags, properties, identity, sku | order by id asc')) {
         for (const resource of page.data) resources.push(Object.fromEntries(Object.entries(resource).filter(([, v]) => v !== null)));
       }
-      return normalize({ resources, source: 'azure', collectedAt: new Date().toISOString(), coverage: ['resources'], limitations: ['Resource Graph is eventually consistent; Entra directory, guest OS, data-plane configuration and inherited management-group permissions are not collected.'] });
+      const missing = await this.addSiteSettings(ids, resources);
+      return normalize({ resources, source: 'azure', collectedAt: new Date().toISOString(), coverage: ['resources'], limitations: [...missing, 'Resource Graph is eventually consistent; Entra directory, guest OS, data-plane configuration and inherited management-group permissions are not collected.'] });
     }, { refresh });
     // A caller can stop waiting without cancelling a collection shared by other callers.
     let abort;

@@ -1,5 +1,6 @@
 import { allowedSubscriptions } from './auth.js';
 import { projectLabel, projectUrl } from '../../core/project.js';
+import { isTag, overview, plural, series, shown, wanted } from '../../core/reporting/words.js';
 import { pimReview, policyStateCounts, rbacAudit } from './analyzers.js';
 
 const sources = {
@@ -88,7 +89,7 @@ export function assessmentBundle(report, baseline, subscriptions) {
     schemaVersion: '1.0',
     provider: report.provider,
     snapshotHash: report.snapshotHash,
-    inventory: { source: report.source, collectedAt: report.collectedAt, resourceCount: report.resourceCount, summary: report.summary, resourceTypes: report.resourceTypes ?? [], artifact: 'report.json' },
+    inventory: { source: report.source, collectedAt: report.collectedAt, resourceCount: report.resourceCount, summary: report.summary, resourceTypes: report.resourceTypes ?? [], unreviewedSettings: report.unreviewedSettings ?? [], artifact: 'report.json' },
     organizationBaseline: baseline ? { status: 'compared', artifact: 'organization-policy.json', observedFailures: baseline.results.filter(result => result.status === 'fail').length, unknown: baseline.results.filter(result => result.status === 'unknown').length } : { status: 'not-provided' },
     liveEvidenceStatus: sections.length === 0 ? 'offline' : sections.every(section => section.status === 'collected') ? 'collected' : 'incomplete',
     subscriptions,
@@ -116,51 +117,61 @@ function describe({ status, reason, evidence }, kind) {
 
 // Inline code for a table cell: no line breaks, no backticks, and escaped pipes.
 const code = value => `\`${String(value).replace(/[\r\n]+/g, ' ').replace(/`/g, "'").replace(/\|/g, '\\|')}\``;
-const shown = value => (value === undefined || value === null ? null : typeof value === 'string' ? value : JSON.stringify(value));
 const capital = value => { const text = String(value ?? ''); return text.charAt(0).toUpperCase() + text.slice(1); };
 const firstSentence = value => { const text = String(value ?? '').trim(); const match = /^.{24,}?[.!?](?=\s+[A-Z(])/s.exec(text); return match ? match[0] : text; };
 
-const series = (values, word) => (values.length < 2 ? values.join('') : `${values.slice(0, -1).join(', ')} ${word} ${values.at(-1)}`);
-const either = values => series(values, 'or');
-
-/** What the control expects, in words: one value, any of several, or anything but one value. */
-function wanted({ expected, operator }) {
-  if (operator === 'notEquals') return `anything but ${code(shown(expected))}`;
-  if (Array.isArray(expected)) return either(expected.map(value => code(shown(value))));
-  if (expected === undefined || expected === null) return 'a value';
-  // A description such as "no subnet without a network security group" reads as text, not as a value.
-  const text = shown(expected);
-  return /\s/.test(text) ? markdown(text) : code(text);
-}
-
-/** One line of evidence: the property, what was observed and what the control expects. */
-function evidenceLine({ evidence }) {
-  const list = evidence.actual;
-  if (Array.isArray(list) && list.length) return `${code(evidence.path)} includes ${series(list.map(item => code(shown(item))), 'and')}, expected ${wanted(evidence)}`;
+/** One line of proof: the property, the value seen and what it should be. */
+function evidenceLine({ evidence, status }) {
+  const list = evidence.actual; const want = wanted(evidence, code, markdown);
+  if (Array.isArray(list) && list.length) return `${code(evidence.path)} includes ${series(list.map(item => code(shown(item))), 'and')}, ${want}`;
   const seen = shown(evidence.actual);
-  return `${code(evidence.path)} ${seen === null ? 'is not set' : `is ${code(seen)}`}, expected ${wanted(evidence)}`;
+  return `${code(evidence.path)} ${seen !== null ? `is ${code(seen)}` : status === 'unknown' ? 'was not returned' : 'is not set'}, ${want}`;
 }
+const where = finding => markdown(finding.service ? `${finding.service} ${finding.resourceName}` : finding.resourceName);
 
 export function assessmentMarkdown(bundle, findings) {
   const { inventory, organizationBaseline, subscriptions } = bundle;
-  const s = inventory.summary;
-  const rate = s.observedPassPercentage === null || s.observedPassPercentage === undefined ? 'N/A' : `${s.observedPassPercentage}% of ${s.evaluated}`;
   const lines = [
     '# Azure subscription assessment', '',
-    '| Resources | Failed checks | Need evidence | Pass rate of evaluated checks |', '| ---: | ---: | ---: | ---: |',
-    `| ${inventory.resourceCount} | ${s.fail} | ${s.unknown} | ${rate} |`, '',
+    overview({ resourceCount: inventory.resourceCount, findings }), '',
     'Charts and every finding: [report.html](report.html). Source evidence: [assessment.json](assessment.json).', '',
   ];
   const severity = ['critical', 'high', 'medium', 'low'];
-  const failed = findings.filter(finding => finding.status === 'fail')
+  const failed = findings.filter(finding => finding.status === 'fail' && !isTag(finding))
     .sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity));
   if (failed.length) {
-    lines.push('## Fix first', '', '| Severity | Finding | Resource | Evidence | Suggestion |', '| --- | --- | --- | --- | --- |');
-    for (const finding of failed.slice(0, 10)) {
-      lines.push(`| ${capital(markdown(finding.severity))} | ${markdown(finding.title)} | ${markdown(finding.resourceName)} | ${evidenceLine(finding)} | ${markdown(firstSentence(finding.recommendation))} |`);
+    lines.push('## Fix first', '', '| Severity | What is wrong | Where | Why it matters | What to do | Setting |', '| --- | --- | --- | --- | --- | --- |');
+    for (const finding of failed.slice(0, 50)) {
+      lines.push(`| ${capital(markdown(finding.severity))} | ${markdown(finding.problem ?? finding.title)} | ${where(finding)} | ${markdown(finding.impact ?? '')} | ${markdown(firstSentence(finding.recommendation))} | ${evidenceLine(finding)} |`);
     }
     lines.push('');
-    if (failed.length > 10) lines.push(`${failed.length - 10} more failed checks are listed in [report.html](report.html).`, '');
+    if (failed.length > 50) lines.push(`${failed.length - 50} more settings to fix are listed in [report.html](report.html).`, '');
+  }
+  const unclear = findings.filter(finding => finding.status === 'unknown')
+    .sort((a, b) => severity.indexOf(a.severity) - severity.indexOf(b.severity));
+  if (unclear.length) {
+    lines.push('## Could not confirm', '', 'The collected data does not include these values. Look them up in Azure before you treat them as right or wrong.', '', '| Severity if wrong | What to look up | Where | Setting | Good to know |', '| --- | --- | --- | --- | --- |');
+    for (const finding of unclear.slice(0, 50)) {
+      lines.push(`| ${capital(markdown(finding.severity))} | ${markdown(finding.title)} | ${where(finding)} | ${evidenceLine(finding)} | ${markdown(finding.note ?? '')} |`);
+    }
+    lines.push('');
+    if (unclear.length > 50) lines.push(`${unclear.length - 50} more are listed in [report.html](report.html).`, '');
+  }
+  const untagged = new Map();
+  for (const finding of findings.filter(finding => finding.status === 'fail' && isTag(finding))) {
+    const tag = finding.evidence.path.slice('tags.'.length);
+    untagged.set(tag, [...(untagged.get(tag) ?? []), finding.resourceName]);
+  }
+  if (untagged.size) {
+    lines.push('## Missing tags', '');
+    for (const [tag, names] of untagged) lines.push(`- ${code(tag)} is missing on ${names.length > 3 ? plural(names.length, 'resource') : series(names.map(markdown), 'and')}.`);
+    lines.push('');
+  }
+  const unread = inventory.unreviewedSettings ?? [];
+  if (unread.length) {
+    lines.push('## Settings not reviewed', '', 'These settings affect security, but no check reads them yet. Look at them yourself: this report does not say whether they are right.', '', '| Service | Setting | Resources |', '| --- | --- | ---: |');
+    for (const { type, service, path, resources } of unread) lines.push(`| ${markdown(service ?? type)} | ${code(path)} | ${resources} |`);
+    lines.push('');
   }
   const unchecked = (inventory.resourceTypes ?? []).filter(type => !type.checked);
   if (unchecked.length) {

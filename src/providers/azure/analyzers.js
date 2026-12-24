@@ -1,5 +1,6 @@
 import { get, hash, normalize } from './model.js';
 import { serviceName } from './names.js';
+import { wording } from './wording.js';
 
 // Each check links to the Microsoft Learn reference that defines the property it reads.
 const reference = type => `https://learn.microsoft.com/azure/templates/${type}`;
@@ -7,6 +8,9 @@ const tagging = 'https://learn.microsoft.com/azure/cloud-adoption-framework/read
 const unattachedDisks = 'https://learn.microsoft.com/azure/virtual-machines/disks-find-unattached-portal';
 const basicLoadBalancer = 'https://learn.microsoft.com/azure/load-balancer/load-balancer-basic-upgrade-guidance';
 const basicPublicIp = 'https://learn.microsoft.com/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance';
+const sharedKeyAccess = 'https://learn.microsoft.com/azure/storage/common/shared-key-authorization-prevent';
+const appServiceTls = 'https://learn.microsoft.com/azure/app-service/tls-minimum-version';
+const appServiceFtp = 'https://learn.microsoft.com/azure/app-service/deploy-ftp';
 // Azure manages these subnets and does not support a network security group on them.
 const subnetsWithoutNsgSupport = ['gatewaysubnet', 'azurefirewallsubnet', 'azurefirewallmanagementsubnet', 'routeserversubnet'];
 const privateOnly = ['Disabled', 'SecuredByPerimeter'];
@@ -25,15 +29,22 @@ const catalog = {
     ['AZ-KV-001', 'security', 'properties.enablePurgeProtection', true, 'high', 'Key Vault purge protection', 'Enable purge protection after reviewing the retention and recovery requirements.'],
     ['AZ-KV-002', 'identity', 'properties.enableRbacAuthorization', true, 'medium', 'Key Vault uses Azure RBAC', 'Plan migration from access policies to least-privilege Azure RBAC.'],
     ['AZ-KV-003', 'network', 'properties.publicNetworkAccess', 'Disabled', 'high', 'Key Vault public network access', 'Validate private endpoint and DNS connectivity before disabling public network access.'],
+    ['AZ-KV-004', 'security', 'properties.enableSoftDelete', true, 'high', 'Key Vault soft delete', 'Turn on soft delete after agreeing the retention period; Azure does not allow it to be turned off again.'],
   ],
   'microsoft.storage/storageaccounts': [
     ['AZ-ST-001', 'security', 'properties.supportsHttpsTrafficOnly', true, 'high', 'Storage requires HTTPS', 'Require secure transfer and validate dependent clients.'],
     ['AZ-ST-002', 'security', 'properties.allowBlobPublicAccess', false, 'high', 'Storage disallows anonymous blob access', 'Disable anonymous blob access unless a reviewed workload exception requires it.'],
-    ['AZ-ST-003', 'security', 'properties.minimumTlsVersion', 'TLS1_2', 'medium', 'Storage minimum TLS version', 'Require TLS 1.2 or a subsequently supported stronger minimum.'],
+    ['AZ-ST-003', 'security', 'properties.minimumTlsVersion', ['TLS1_2', 'TLS1_3'], 'medium', 'Storage minimum TLS version', 'Require TLS 1.2 or a subsequently supported stronger minimum.'],
     ['AZ-ST-004', 'network', 'properties.publicNetworkAccess', 'Disabled', 'medium', 'Storage public network access', 'Review workload exposure requirements; prefer private endpoints where applicable.'],
+    ['AZ-ST-005', 'security', 'properties.allowSharedKeyAccess', false, 'medium', 'Storage disallows shared key access', 'Move clients to Microsoft Entra ID, then turn off shared key access; this also blocks shared access signatures signed with an account key.', { source: sharedKeyAccess }],
+    ['AZ-ST-006', 'security', 'properties.allowCrossTenantReplication', false, 'medium', 'Storage disallows cross-tenant replication', 'Turn off cross-tenant replication unless a reviewed replication policy needs it.'],
   ],
   'microsoft.web/sites': [
     ['AZ-WEB-001', 'security', 'properties.httpsOnly', true, 'high', 'Web application requires HTTPS', 'Enable HTTPS-only access after validating redirect behavior.'],
+    ['AZ-WEB-002', 'security', 'properties.siteConfig.minTlsVersion', tls12, 'medium', 'Web application minimum TLS version', 'Set the minimum inbound TLS version to 1.2 after confirming client support.', { source: appServiceTls }],
+    ['AZ-WEB-003', 'security', 'properties.siteConfig.ftpsState', ['Disabled', 'FtpsOnly'], 'high', 'Web application blocks plain FTP', 'Turn FTP off, or allow FTPS only if a team still deploys that way.', { source: appServiceFtp }],
+    ['AZ-WEB-004', 'security', 'properties.siteConfig.scmMinTlsVersion', tls12, 'medium', 'Web application deployment site minimum TLS version', 'Set the minimum TLS version of the deployment (SCM) site to 1.2 after confirming that build agents support it.', { source: appServiceTls }],
+    ['AZ-WEB-005', 'security', 'properties.siteConfig.remoteDebuggingEnabled', false, 'low', 'Web application remote debugging is off', 'Turn off remote debugging when nobody is debugging the app.'],
   ],
   'microsoft.sql/servers': [
     ['AZ-SQL-001', 'network', 'properties.publicNetworkAccess', privateOnly, 'high', 'SQL server public network access', 'Connect through private endpoints, then disable public network access.'],
@@ -49,6 +60,7 @@ const catalog = {
   'microsoft.dbformysql/flexibleservers': [
     ['AZ-MY-001', 'reliability', 'properties.highAvailability.mode', zoneHa, 'medium', 'MySQL high availability', 'Enable zone-redundant high availability for production servers.'],
     ['AZ-MY-002', 'reliability', 'properties.backup.geoRedundantBackup', 'Enabled', 'low', 'MySQL geo-redundant backup', 'Enable geo-redundant backup where the recovery objective needs a regional restore.'],
+    ['AZ-MY-003', 'network', 'properties.network.publicNetworkAccess', 'Disabled', 'high', 'MySQL public network access', 'Use virtual network integration or private endpoints, then disable public network access.'],
   ],
   'microsoft.documentdb/databaseaccounts': [
     ['AZ-COS-001', 'network', 'properties.publicNetworkAccess', privateOnly, 'high', 'Cosmos DB public network access', 'Connect through private endpoints, then disable public network access.'],
@@ -105,6 +117,7 @@ const catalog = {
     ['AZ-RED-001', 'security', 'properties.enableNonSslPort', false, 'high', 'Redis non-TLS port disabled', 'Disable the non-TLS port 6379 and connect on the TLS port.'],
     ['AZ-RED-002', 'security', 'properties.minimumTlsVersion', '1.2', 'medium', 'Redis minimum TLS version', 'Set the minimum TLS version to 1.2 after confirming client support.'],
     ['AZ-RED-003', 'network', 'properties.publicNetworkAccess', 'Disabled', 'medium', 'Redis public network access', 'Connect through private endpoints, then disable public network access.'],
+    ['AZ-RED-004', 'identity', 'properties.disableAccessKeyAuthentication', true, 'medium', 'Redis disables access key authentication', 'Move clients to Microsoft Entra ID, then disable access key authentication.'],
   ],
   'microsoft.cognitiveservices/accounts': [
     ['AZ-AI-001', 'identity', 'properties.disableLocalAuth', true, 'high', 'Azure AI services disable key authentication', 'Move clients to Microsoft Entra ID, then disable key authentication.'],
@@ -137,8 +150,10 @@ export function evaluate(rule, actual) {
   return (Array.isArray(rule.expected) ? rule.expected : [rule.expected]).some(value => same(actual, value)) ? 'pass' : 'fail';
 }
 export function finding(rule, resource, actual, status) {
+  const { problem, impact, unset } = wording[rule.id] ?? {}; const service = serviceName(resource.type);
   return { id: hash([rule.id, resource.id]).slice(0, 20), control: rule.id, resourceId: resource.id, resourceName: resource.name,
-    category: rule.category, severity: rule.severity, status, title: rule.title,
+    ...(service && { service }), category: rule.category, severity: rule.severity, status, title: rule.title,
+    ...(status === 'fail' && problem && { problem, impact }), ...(status === 'unknown' && unset && { note: unset }),
     evidence: { path: rule.path, expected: rule.expected, actual: actual ?? null, ...(rule.operator && { operator: rule.operator }) },
     recommendation: rule.recommendation, source: rule.source ?? reference(resource.type) };
 }
@@ -174,7 +189,7 @@ export function audit(input, category = 'architecture') {
     }
     if (include('governance')) {
       for (const tag of ['owner', 'environment', 'costCenter']) {
-        const rule = { id: `AZ-TAG-${tag}`, category: 'governance', path: `tags.${tag}`, expected: 'non-empty', severity: 'low', title: `Resource has ${tag} tag`, recommendation: 'Apply the organization’s agreed ownership and cost allocation tags; validate exemptions.', source: tagging };
+        const rule = { id: `AZ-TAG-${tag}`, category: 'governance', path: `tags.${tag}`, expected: 'a value', severity: 'low', title: `Resource has ${tag} tag`, recommendation: 'Apply the organization’s agreed ownership and cost allocation tags; validate exemptions.', source: tagging };
         findings.push(finding(rule, r, r.tags[tag], r.tags[tag]?.trim() ? 'pass' : 'fail'));
       }
     }
@@ -198,10 +213,44 @@ export function audit(input, category = 'architecture') {
     }
   }
   const limitations = [...snapshot.limitations, 'Checks read selected settings of common Azure services. They are not certification or a complete CAF/WAF assessment. Missing properties are unknown; service defaults are not assumed.', 'NSG checks identify broad rules, not effective reachability. Tag names are a sample baseline.'];
+  const otherAreas = snapshot.resources.reduce((sum, r) => sum + rules.filter(rule => rule.type === r.type && !include(rule.category)).length, 0);
+  if (otherAreas) limitations.push(`This ${category} audit ran only the ${category} checks. ${otherAreas} checks from other areas also apply to these resources; run the architecture review to include them.`);
   if (category === 'identity') limitations.push('Identity review covers resource configuration only; Entra users, MFA, Conditional Access and directory roles require separate evidence.');
   const resourceTypes = resourceCoverage(snapshot.resources, findings);
   if (resourceTypes.some(t => !t.checked)) limitations.push('Resource types without service checks are listed as not checked. Review them with Azure Policy, Defender for Cloud or Advisor.');
-  return { schemaVersion: '1.0', provider: 'azure', category, source: snapshot.source, collectedAt: snapshot.collectedAt ?? null, snapshotHash: snapshot.contentHash, resourceCount: snapshot.resources.length, summary: summarize(findings), findings, limitations, resourceTypes };
+  const unreviewedSettings = settingsWithoutChecks(snapshot.resources);
+  if (unreviewedSettings.length) limitations.push('Some settings that affect security were found but no check reads them. They are listed as not reviewed.');
+  return { schemaVersion: '1.0', provider: 'azure', category, source: snapshot.source, collectedAt: snapshot.collectedAt ?? null, snapshotHash: snapshot.contentHash, resourceCount: snapshot.resources.length, summary: summarize(findings), findings, limitations, resourceTypes, unreviewedSettings };
+}
+// Setting names that usually decide who can connect, how data is protected or whether it can be recovered.
+const securityName = /tls|ssl|https|ftp|publicnetwork|publicaccess|publicblob|anonymous|sharedkey|accesskey|localauth|localaccount|adminuser|passwordauth|basicauth|softdelete|purgeprotection|encrypt|defaultaction|debugging|crosstenant|insecure/i;
+const readPaths = new Map();
+for (const rule of rules) readPaths.set(rule.type, [...(readPaths.get(rule.type) ?? []), rule.path, rule.when, rule.unless?.[0]].filter(Boolean).map(path => path.toLowerCase()));
+
+/**
+ * Settings in the snapshot that look security-relevant but that no check reads, for types that do have checks.
+ * Without this list a service counts as checked while such a setting goes unmentioned. Returns names, never values.
+ */
+function settingsWithoutChecks(resources) {
+  const found = new Map();
+  const walk = (value, path, visit, depth = 0) => {
+    for (const [key, item] of Object.entries(value)) {
+      if (item === null || item === undefined || Array.isArray(item)) continue;
+      if (typeof item !== 'object') visit(`${path}.${key}`, key);
+      else if (depth < 4) walk(item, `${path}.${key}`, visit, depth + 1);
+    }
+  };
+  for (const r of resources) {
+    const read = readPaths.get(r.type);
+    if (!read) continue;
+    walk(r.properties, 'properties', (path, key) => {
+      if (!securityName.test(key) || read.includes(path.toLowerCase())) return;
+      const service = serviceName(r.type); const id = `${r.type} ${path}`;
+      const entry = found.get(id) ?? { type: r.type, ...(service && { service }), path, resources: 0 };
+      entry.resources++; found.set(id, entry);
+    });
+  }
+  return [...found.values()].sort((a, b) => a.type.localeCompare(b.type) || a.path.localeCompare(b.path));
 }
 /**
  * Every resource type in the snapshot, with its resource count and whether a service check ran on it.
