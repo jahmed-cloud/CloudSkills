@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { canonical, get, hash, normalize } from '../model.js';
+import { canonical, get, getIgnoringCase, hash, normalize } from '../model.js';
 
 export const controlSchema = z.object({
   id: z.string().min(1).max(300), title: z.string().min(1).max(1000),
@@ -18,13 +18,17 @@ export function normalizeControl(input) {
   const control = { ...parsed, expected: parsed.expected, resourceType: parsed.resourceType.toLowerCase() };
   return { ...control, hash: hash(control) };
 }
+const scalar = value => ['string', 'number', 'boolean'].includes(typeof value);
+// Exports write true as "true" and 7 as "7". A control such as "must not be true" may not pass because of that.
+const equal = (a, b) => (scalar(a) && scalar(b) ? String(a).toLowerCase() === String(b).toLowerCase() : canonical(a) === canonical(b));
 export function compare(input, controls) {
   const snapshot = normalize(input); const results = [];
+  // Azure ignores the case of tag and property names; AWS and Google Cloud do not.
+  const read = snapshot.provider === 'azure' ? getIgnoringCase : get;
   for (const raw of controls) {
     const c = normalizeControl(raw);
     for (const resource of snapshot.resources.filter(r => (!c.provider || c.provider === snapshot.provider) && (c.resourceType === '*' || r.type.toLowerCase() === c.resourceType))) {
-      const actual = get(resource, c.path); let status = 'unknown';
-      const equal = (a, b) => typeof a === 'string' && typeof b === 'string' ? a.toLowerCase() === b.toLowerCase() : canonical(a) === canonical(b);
+      const actual = read(resource, c.path); let status = 'unknown';
       if (c.operator === 'exists') status = (actual !== undefined) === c.expected ? 'pass' : 'fail';
       else if (actual !== undefined && actual !== null) {
         const match = ['in', 'notIn'].includes(c.operator) ? c.expected.some(v => equal(actual, v)) : equal(actual, c.expected);

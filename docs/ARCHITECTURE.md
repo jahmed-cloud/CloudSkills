@@ -70,7 +70,7 @@ HTML reports use an inline stylesheet, clear evidence/status presentation, respo
 
 ## Coverage boundaries
 
-- Azure rules cover selected settings of 26 common services, including subnets without an NSG and broad NSG management rules, plus sample governance tags. [Service checks](CHECKS.md) lists each one. Reports list every resource type that no rule covers as not checked, and every security-related setting that no rule reads as not reviewed. The wording of each finding is in `src/providers/azure/wording.js`.
+- Azure rules cover selected settings of 34 common services, including subnets without an NSG and broad NSG management rules, plus sample governance tags. [Service checks](CHECKS.md) lists each one. Reports list every resource type that no rule covers as not checked, and every security-related setting that no rule reads as not reviewed. The wording of each finding is in `src/providers/azure/wording.js`.
 - WAF reuses these configuration checks. Reliability, operations, performance and cost trade-offs require workload requirements and further evidence.
 - RBAC flags selected privileged built-in roles; custom role definitions, group membership and inherited management-group assignments are outside coverage.
 - Resource PIM reviews assignment instances for absent end times; Entra directory PIM and activation policy are outside coverage.

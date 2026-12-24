@@ -20,6 +20,10 @@ The test suite covers selected configuration rules, unknown evidence, NSG exposu
 
 MCP integration tests launch a real STDIO server with the official SDK client, discover the retained tools and call review/policy/report capabilities. HTTP integration uses an ephemeral loopback listener and Streamable HTTP client, including rejected authentication, Origin and Host requests. These tests establish local protocol behavior rather than end-to-end compatibility with every agent client.
 
+`tests/estate.js` holds a hand-written Azure estate with every checked service set up badly and set up well. The audit tests mark the rules against it: the bad estate must fail every check, the good one must raise no false alarm, and every setting that differs between the two must be reported or named as not reviewed. When you add a check, add its bad and good values there, typed from the Microsoft reference rather than copied from the rule, and run `npm run docs:checks`.
+
+System tests use the MCP server, the HTTP process and the command line the way a client does. They cover paging, refused subscriptions, secrets that must never be repeated, raw Azure exports, clear error messages and whether the Terraform examples pass the audit.
+
 The supplied synthetic subscription has six resources. Example/demo reports are synthetic evidence and do not represent a tenant assessment. Repeat a demo into a fresh directory because prior artifact files are preserved.
 
 ## What remains environment-dependent

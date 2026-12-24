@@ -66,8 +66,8 @@ export interface ICloudReport {
   findings: IFinding[]; limitations: string[];
   /** Every resource type found, with its display name when known, its resource count and whether a service check ran on it. */
   resourceTypes?: Array<{ type: string; service?: string; resources: number; checked: boolean }>;
-  /** Settings that look security-relevant but that no check reads, with the number of resources that have them. */
-  unreviewedSettings?: Array<{ type: string; service?: string; path: string; resources: number }>;
+  /** Settings that look security-relevant but that no check reads. `values` holds only on/off style values, never free text. */
+  unreviewedSettings?: Array<{ type: string; service?: string; path: string; resources: number; values?: Array<string | boolean> }>;
 }
 export interface ICloudProvider extends ICloudInventory, ICloudCost, ICloudPolicy {
   readonly id: string;

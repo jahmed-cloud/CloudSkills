@@ -84,3 +84,26 @@ test('board CLI exports both binary formats and doctor verifies server startup',
     assert.equal(JSON.parse(check.stdout).mcpTools, 29);
   } finally { await rm(folder, { recursive: true, force: true }); }
 });
+
+test('incomplete AWS and Google Cloud exports are refused instead of reviewed in part', async () => {
+  const { registry } = createDependencies();
+  const aws = registry.get('aws'), gcp = registry.get('gcp');
+  const complete = await example('aws');
+  for (const more of [{ PaginationToken: 'next' }, { NextToken: 'next' }]) assert.throws(() => aws.normalize({ ...complete, ...more }), /complete/);
+  for (const input of [{}, null, { ResourceTagMappingList: {} }]) assert.throws(() => aws.normalize(input), /complete/);
+  assert.throws(() => aws.normalize({ ResourceTagMappingList: [{ ResourceARN: 'not-an-arn' }] }), /Invalid AWS ARN/);
+  for (const input of [{}, null, 'text']) assert.throws(() => gcp.normalize(input), /asset list/);
+});
+
+test('account and project names that are not valid never reach a cloud command line', async () => {
+  const { registry } = createDependencies();
+  const saved = { AWS_ACCOUNTS: process.env.AWS_ACCOUNTS, GCP_ACCOUNTS: process.env.GCP_ACCOUNTS };
+  try {
+    // Even an administrator's allowlist entry must have the right form before it is used in a command.
+    for (const id of ['shop; calc', 'shop&calc', '$(calc)', 'shop`calc', '--help', "shop'calc", 'Shop-Prod', 'shop calc']) {
+      process.env.GCP_ACCOUNTS = id; process.env.AWS_ACCOUNTS = id;
+      await assert.rejects(registry.get('gcp').getInventory({ accountIds: [id] }), /Provide a GCP project ID/, id);
+      await assert.rejects(registry.get('aws').getInventory({ accountIds: [id] }), /12-digit/, id);
+    }
+  } finally { for (const [name, value] of Object.entries(saved)) if (value === undefined) delete process.env[name]; else process.env[name] = value; }
+});

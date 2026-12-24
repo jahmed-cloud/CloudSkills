@@ -169,8 +169,8 @@ export function assessmentMarkdown(bundle, findings) {
   }
   const unread = inventory.unreviewedSettings ?? [];
   if (unread.length) {
-    lines.push('## Settings not reviewed', '', 'These settings affect security, but no check reads them yet. Look at them yourself: this report does not say whether they are right.', '', '| Service | Setting | Resources |', '| --- | --- | ---: |');
-    for (const { type, service, path, resources } of unread) lines.push(`| ${markdown(service ?? type)} | ${code(path)} | ${resources} |`);
+    lines.push('## Settings not reviewed', '', 'These settings affect security, but no check reads them yet. Look at them yourself: this report does not say whether they are right.', '', '| Service | Setting | Value seen | Resources |', '| --- | --- | --- | ---: |');
+    for (const { type, service, path, resources, values } of unread) lines.push(`| ${markdown(service ?? type)} | ${code(path)} | ${values ? series(values.map(code), 'and') : 'Not shown'} | ${resources} |`);
     lines.push('');
   }
   const unchecked = (inventory.resourceTypes ?? []).filter(type => !type.checked);

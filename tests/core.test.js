@@ -20,16 +20,17 @@ test('normalization is stable across ordering and rejects duplicate IDs', () => 
 });
 test('audit distinguishes observed failures from unknown properties', () => {
   const result = audit(fixture);
-  assert.equal(result.summary.fail, 4); assert.equal(result.summary.unknown, 1); assert.equal(result.summary.pass, 30);
+  assert.equal(result.summary.fail, 4); assert.equal(result.summary.unknown, 1); assert.equal(result.summary.pass, 31);
   assert.equal(result.findings.find(f => f.control === 'AZ-WEB-001').status, 'unknown');
   assert.equal(audit({ resources: [] }).summary.observedPassPercentage, null);
 });
 test('NSG management exposure includes IPv6, augmented ports, and ranges', () => {
   const nsg = structuredClone(fixture.resources[2]);
   nsg.properties.securityRules[0].properties = { direction: 'Inbound', access: 'Allow', protocol: 'Tcp', sourceAddressPrefixes: ['::/0'], destinationPortRanges: ['3300-3400'] };
-  assert.equal(audit({ resources: [nsg] }, 'network').summary.fail, 1);
+  // 3300-3400 holds both RDP (3389) and MySQL (3306).
+  assert.equal(audit({ resources: [nsg] }, 'network').summary.fail, 2);
   nsg.properties.securityRules[0].properties.protocol = 'Udp';
-  assert.equal(audit({ resources: [nsg] }, 'network').summary.pass, 1);
+  assert.equal(audit({ resources: [nsg] }, 'network').summary.pass, 2);
 });
 test('learned controls produce compact provenance-backed evidence', () => {
   const result = compare(fixture, controls);

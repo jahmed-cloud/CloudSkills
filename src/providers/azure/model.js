@@ -1,5 +1,5 @@
 import { snapshotSchema, normalize as normalizeCloud } from '../../core/model.js';
-export { canonical, get, hash } from '../../core/model.js';
+export { canonical, get, getIgnoringCase, hash } from '../../core/model.js';
 
 function references(value, path = '', output = []) {
   if (typeof value === 'string' && /^\/subscriptions\//i.test(value)) output.push({ id: value.toLowerCase(), path });

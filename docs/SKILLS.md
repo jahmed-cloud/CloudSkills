@@ -13,7 +13,7 @@ For client-specific installation, see [AI client setup](CLIENTS.md). Current Cur
 | cloud-architecture-finops | Combine architecture findings, gaps, cost drivers, alternatives and technical evidence folders |
 | cloud-build | Capture service requirements and organization controls, compare alternatives and produce supported reviewable Azure Terraform examples |
 | architecture-review | Assess resources and architectural trade-offs |
-| security-audit | Review supported security controls and missing evidence |
+| security-audit | Check encryption, public exposure and sign-in together, then cross-check the result so that no risky setting goes unmentioned |
 | identity-review | Combine resource identity, Azure RBAC and resource PIM evidence |
 | network-review | Review exposure and explicit dependencies |
 | governance-review | Review Azure-evaluated policy states and organization baseline applicability |

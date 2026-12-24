@@ -9,7 +9,7 @@ const ARM_LIST_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(Auth
 const ARM_QUERY_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(CostManagement\/query|PolicyInsights\/policyStates\/latest\/queryResults)\?/;
 // Resource Graph keeps these App Service settings in a separate table, under names such as MinTlsVersion.
 // The site record itself leaves them empty.
-const SITE_CONFIG_QUERY = "AppServiceResources | where type =~ 'microsoft.web/sites/config' | project id, properties | order by id asc";
+const SITE_CONFIG_QUERY = "AppServiceResources | where type in~ ('microsoft.web/sites/config', 'microsoft.web/sites/slots/config') | project id, properties | order by id asc";
 const SITE_SETTINGS = ['minTlsVersion', 'scmMinTlsVersion', 'ftpsState', 'remoteDebuggingEnabled'];
 export class AzureReader {
   constructor({ credential, fetcher = fetch, subscriptions = process.env.AZURE_SUBSCRIPTIONS || '', delay = ms => new Promise(r => setTimeout(r, ms)), cache = new Cache(), maxPages = 100, maxResources = 50000 } = {}) {
@@ -71,7 +71,7 @@ export class AzureReader {
   }
   /** Adds TLS, FTP and debugging settings to the App Service resources. Returns a limitation when they cannot be read. */
   async addSiteSettings(ids, resources) {
-    const sites = new Map(resources.filter(r => String(r.type).toLowerCase() === 'microsoft.web/sites').map(r => [r.id.toLowerCase(), r]));
+    const sites = new Map(resources.filter(r => ['microsoft.web/sites', 'microsoft.web/sites/slots'].includes(String(r.type).toLowerCase())).map(r => [r.id.toLowerCase(), r]));
     if (!sites.size) return [];
     try {
       for await (const page of this.graphPages(ids, SITE_CONFIG_QUERY)) {

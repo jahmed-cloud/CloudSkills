@@ -8,6 +8,7 @@ import { registerResources } from './resources.js';
 import { registerPrompts } from './prompts.js';
 import { readPolicyScope } from './policy-scope.js';
 
+import { reportChecklist, worstFirst } from './coverage.js';
 import { reviewPlan } from './plan.js';
 import { estimate, estimateSchema } from './pricing.js';
 import { controlSchema } from '../../core/policy/engine.js';
@@ -31,9 +32,9 @@ export function registerAzureTools(server, provider, store) {
   }, { remote: true });
   tool('azure_resource_graph', 'Run a read-only Resource Graph KQL query in explicitly allowed subscriptions; returns a continuation token.', { subscriptions, query: z.string().min(1).max(20000), limit: z.number().int().min(1).max(1000).default(100), skipToken: z.string().optional() }, async a => azure.graph(a.subscriptions, a.query, a), { remote: true });
   for (const [name, category] of Object.entries({ azure_architecture_review: 'architecture', azure_security_audit: 'security', azure_identity_audit: 'identity', azure_network_audit: 'network', azure_waf_review: 'waf' })) {
-    tool(name, `Run ${category} checks on common Azure services. Missing evidence is unknown. resourceTypes lists every resource type found and whether a service check covered it. unreviewedSettings lists security-related settings that no check read; report them as not reviewed. Findings carry plain wording in problem, impact and note. WAF is a partial configuration review, not a certification.`, { ...snapshotInput, ...pagination, includePassed: z.boolean().default(false) }, async a => {
+    tool(name, `Run ${category} checks on common Azure services. Missing evidence is unknown. resourceTypes lists every resource type found and whether a service check covered it. checklist names every problem and every unconfirmed setting and is never paged: report all of it. unreviewedSettings lists security-related settings that no check read; report them as not reviewed. Findings carry plain wording in problem, impact and note, worst first. The security audit includes the network and identity checks. WAF is a partial configuration review, not a certification.`, { ...snapshotInput, ...pagination, includePassed: z.boolean().default(false) }, async a => {
       const result = audit(await snapshot(a), category); const findings = result.findings.filter(f => a.includePassed || f.status !== 'pass');
-      return { ...result, findings: undefined, evidence: page(findings, a.limit, a.offset) };
+      return { ...result, findings: undefined, checklist: reportChecklist(result.findings), evidence: page(worstFirst(findings), a.limit, a.offset) };
     }, { remote: true });
   }
   tool('azure_rbac_audit', 'Review privileged built-in role assignments in one allowed subscription.', { subscription: z.guid(), ...pagination }, async a => { const r = rbacAudit(await azure.list(a.subscription, 'rbac')); return { ...r, findings: page(r.findings, a.limit, a.offset) }; }, { remote: true });

@@ -2,12 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { audit, evaluate, rules } from '../src/providers/azure/analyzers.js';
+import { reportChecklist, worstFirst } from '../src/providers/azure/coverage.js';
 import { serviceName } from '../src/providers/azure/names.js';
 import { wording } from '../src/providers/azure/wording.js';
 import { htmlReport } from '../src/core/reporting/index.js';
 import { assessmentBundle, assessmentMarkdown } from '../src/providers/azure/assessment.js';
 import { terraformKindsFor } from '../src/providers/azure/terraform.js';
-import { checksDocument } from '../scripts/checks-doc.js';
+import { checksDocument, settingsLists, settingsReference } from '../scripts/checks-doc.js';
 
 const fixture = JSON.parse(await readFile(new URL('../examples/subscription.json', import.meta.url), 'utf8'));
 const resource = (type, name, fields) => ({ id: `/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/rg/providers/${type}/${name}`, name, type, tags: {}, properties: {}, ...fields });
@@ -123,7 +124,7 @@ test('reports chart and list the resource types that no service check covers', (
 
 test('shared keys, soft delete, old TLS and plain FTP are reported in plain words', () => {
   const weak = [
-    resource('Microsoft.Storage/storageAccounts', 'st1', { properties: { allowSharedKeyAccess: true, networkAcls: { defaultAction: 'Allow' } } }),
+    resource('Microsoft.Storage/storageAccounts', 'st1', { properties: { allowSharedKeyAccess: true, networkAcls: { defaultAction: 'Allow', bypass: 'AzureServices' }, isLocalUserEnabled: true, customPasswordAuthHint: 'hunter2' } }),
     resource('Microsoft.Storage/storageAccounts', 'st2', {}),
     resource('Microsoft.KeyVault/vaults', 'kv1', { properties: { enableSoftDelete: false } }),
     resource('Microsoft.Web/sites', 'web1', { properties: { siteConfig: { minTlsVersion: '1.0', ftpsState: 'AllAllowed' } } }),
@@ -131,13 +132,63 @@ test('shared keys, soft delete, old TLS and plain FTP are reported in plain word
   // The security audit alone must find all four, not only the full architecture review.
   const report = audit({ resources: weak }, 'security');
   const problems = report.findings.filter(f => f.status === 'fail').map(f => `${f.service} ${f.resourceName}: ${f.problem}`).sort();
-  assert.deepEqual(problems, ['App Service or Functions app web1: Old TLS versions are allowed', 'App Service or Functions app web1: Plain FTP is allowed', 'Key Vault kv1: Soft delete is turned off', 'Storage account st1: Shared key access is allowed']);
+  assert.deepEqual(problems, ['App Service or Functions app web1: Old TLS versions are allowed', 'App Service or Functions app web1: Plain FTP is allowed', 'Key Vault kv1: Soft delete is turned off', 'Storage account st1: Shared key access is allowed', 'Storage account st1: The firewall lets every network in']);
   assert.match(report.findings.find(f => f.control === 'AZ-ST-005' && f.resourceName === 'st2').note, /stays allowed until then/);
-  // A security-related setting without a check is named, never silently skipped, and its value is not repeated.
-  assert.deepEqual(report.unreviewedSettings, [{ type: 'microsoft.storage/storageaccounts', service: 'Storage account', path: 'properties.networkAcls.defaultAction', resources: 1 }]);
-  assert.match(htmlReport(report), /Settings not reviewed<span class="count">1 setting<\/span>/);
-  assert.match(assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings), /## Settings not reviewed[^#]+properties\.networkAcls\.defaultAction/);
-  assert.ok(report.limitations.some(l => /ran only the security checks/.test(l)));
+  // A security-related setting without a check is named, never silently skipped. Only on/off style values are repeated.
+  const unread = { type: 'microsoft.storage/storageaccounts', service: 'Storage account', resources: 1 };
+  assert.deepEqual(report.unreviewedSettings, [
+    { ...unread, path: 'properties.customPasswordAuthHint' },
+    { ...unread, path: 'properties.isLocalUserEnabled', values: [true] },
+    { ...unread, path: 'properties.networkAcls.bypass', values: ['AzureServices'] },
+  ]);
+  const html = htmlReport(report); const markdown = assessmentMarkdown(assessmentBundle(report, undefined, []), report.findings);
+  assert.match(html, /Settings not reviewed<span class="count">3 settings<\/span>/);
+  assert.match(markdown, /## Settings not reviewed[^#]+properties\.networkAcls\.bypass/);
+  assert.doesNotMatch(html + markdown + JSON.stringify(report), /hunter2/);
+});
+
+test('differences in case or type never turn a problem into a pass', () => {
+  const control = (r, id) => audit({ resources: [r] }, 'security').findings.find(f => f.control === id).status;
+  const nsg = rule => resource('Microsoft.Network/networkSecurityGroups', 'nsg1', { properties: { securityRules: [{ name: 'open', properties: { direction: 'Inbound', access: 'Allow', protocol: 'Tcp', sourceAddressPrefix: '*', destinationPortRange: '3389', ...rule } }] } });
+  for (const rule of [{}, { protocol: 'TCP' }, { sourceAddressPrefix: 'internet' }, { direction: 'inbound', access: 'allow' }, { destinationPortRange: 3389 }, { destinationPortRange: '3000 - 4000' }, { destinationPortRange: '*' }]) {
+    assert.equal(control(nsg(rule), 'AZ-NSG-001'), 'fail', JSON.stringify(rule));
+  }
+  const pascal = resource('Microsoft.Network/networkSecurityGroups', 'nsg2', { properties: { SecurityRules: [{ Name: 'open', Properties: { Direction: 'Inbound', Access: 'Allow', Protocol: 'Tcp', SourceAddressPrefix: '*', DestinationPortRange: '22' } }] } });
+  assert.equal(control(pascal, 'AZ-NSG-001'), 'fail');
+  // A rule that opens everything opens the database ports too.
+  for (const destinationPortRange of ['*', '0-65535', '1433', 5985]) assert.equal(control(nsg({ destinationPortRange }), 'AZ-NSG-002'), 'fail', String(destinationPortRange));
+  assert.equal(control(nsg({ destinationPortRange: '443' }), 'AZ-NSG-002'), 'pass');
+  assert.equal(control(nsg({ sourceAddressPrefix: '10.0.0.0/8' }), 'AZ-NSG-001'), 'pass');
+  const storage = properties => resource('Microsoft.Storage/storageAccounts', 'st1', { properties });
+  assert.equal(control(storage({ AllowSharedKeyAccess: true }), 'AZ-ST-005'), 'fail');
+  assert.equal(control(storage({ allowSharedKeyAccess: 'true' }), 'AZ-ST-005'), 'fail');
+  assert.equal(control(storage({ allowSharedKeyAccess: 'False' }), 'AZ-ST-005'), 'pass');
+  assert.equal(control(storage({ allowSharedKeyAccess: null }), 'AZ-ST-005'), 'unknown');
+  assert.equal(control(resource('Microsoft.Web/sites/slots', 'web1/staging', { properties: { siteConfig: { minTlsVersion: '1.0' } } }), 'AZ-WEB-002'), 'fail');
+});
+
+test('the security audit covers exposure and sign-in, and the checklist names every problem', () => {
+  const resources = [
+    ...Array.from({ length: 12 }, (_, i) => resource('Microsoft.Sql/servers', `sql${i}`, { properties: { publicNetworkAccess: 'Enabled' } })),
+    resource('Microsoft.Search/searchServices', 'search1', { properties: { disableLocalAuth: false, publicNetworkAccess: 'Disabled' } }),
+    resource('Microsoft.Storage/storageAccounts', 'empty1', {}),
+  ];
+  const report = audit({ resources }, 'security');
+  const { problems, couldNotConfirm } = reportChecklist(report.findings);
+  assert.deepEqual(problems.map(p => [p.control, p.count, p.resources.length]), [['AZ-SQL-001', 12, 10], ['AZ-SRCH-001', 1, 1]]);
+  assert.deepEqual([problems[0].problem, problems[0].setting, problems[0].check], ['Public network access is on', 'properties.publicNetworkAccess', undefined]);
+  assert.ok(couldNotConfirm.length && couldNotConfirm.every(line => line.check && !line.problem));
+  for (const [status, lines] of [['fail', problems], ['unknown', couldNotConfirm]]) assert.equal(lines.reduce((sum, line) => sum + line.count, 0), report.summary[status]);
+  assert.deepEqual(worstFirst(report.findings).slice(0, 13).map(f => f.status), Array(13).fill('fail'));
+  assert.ok(report.limitations.some(l => /came without any settings: 1\./.test(l)));
+  // A narrower audit says what it left out.
+  assert.ok(audit({ resources }, 'network').limitations.some(l => /This network audit left out \d+ checks[^.]+identity, security/.test(l)));
+});
+
+test('the skills carry the current settings list', async () => {
+  const lines = text => text.replaceAll('\r\n', '\n');
+  for (const path of settingsLists) assert.equal(lines(await readFile(new URL(`../${path}`, import.meta.url), 'utf8')), settingsReference(), `${path}: run npm run docs:checks`);
+  for (const rule of rules.filter(rule => ['security', 'network', 'identity'].includes(rule.category))) assert.ok(settingsReference().includes(rule.id), rule.id);
 });
 
 test('Terraform examples follow the service kinds found in the inventory', () => {

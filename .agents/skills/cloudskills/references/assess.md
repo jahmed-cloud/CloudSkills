@@ -22,7 +22,7 @@ Use `subscriptions: ["<UUID>"]` on the review tools so the full inventory stays 
 | Area | Tools | Live only |
 |---|---|---|
 | Architecture | `azure_architecture_review`, `generate_architecture_diagram` | No |
-| Security | `azure_security_audit` | No |
+| Security | `azure_security_audit`, which includes the network and identity checks | No |
 | Network | `azure_network_audit`, `generate_network_diagram` | No |
 | Identity and access | `azure_identity_audit`, `generate_identity_diagram`, `azure_rbac_audit`, `azure_pim_review` | RBAC and PIM |
 | Policy | `azure_policy_audit`, `azure_policy_scope` (assignments and exemptions at the resource group when given), `search_organization_policy`, then `compare_policy_baseline` when controls exist | Policy states and scope |
@@ -31,7 +31,19 @@ Use `subscriptions: ["<UUID>"]` on the review tools so the full inventory stays 
 
 When a tool fails or Azure returns 403, record the area as not assessed with the reason and continue with the others.
 
-## 3. Write the assessment
+## 3. Check that nothing is missing
+
+Do this before you write anything, and fix a gap before you go on.
+
+1. `resourceCount` equals the number of resources in the snapshot file or in `azure_inventory`.
+2. Every entry in `checklist.problems` and `checklist.couldNotConfirm` has a place in the assessment. `checklist` is never paged. If a result has no `checklist`, the CloudSkills server is an older version: tell the user to update it.
+3. For a snapshot file, compare each resource with [the settings list](settings.md). Report a value that is not safe and has no finding as "Found by reading the input, not by a CloudSkills check".
+4. Every `unreviewedSettings` entry, and every `resourceTypes` entry with `checked` false, goes under "Not checked".
+5. A password, key or connection string found in the evidence is never repeated. Report where it is, and recommend replacing it.
+
+Never call something secure or compliant when it was not confirmed or not checked.
+
+## 4. Write the assessment
 
 Create `assessments/<target>/<UTC timestamp>/` in the working folder. Use the environment name, subscription name or snapshot file name for `<target>`, in a form that is safe as a folder name. Never overwrite an earlier run. Save:
 
@@ -50,7 +62,7 @@ Create `assessments/<target>/<UTC timestamp>/` in the working folder. Use the en
 
 The evaluated pass rate covers evaluated checks only. Never present it as a security or compliance score.
 
-## 4. Report back
+## 5. Report back
 
 Give the folder path, the three most important findings in one sentence each, and the areas not assessed. Offer `/cloudskills report review` for the standalone HTML report, and `/cloudskills design` when a finding needs a new or changed service.
 

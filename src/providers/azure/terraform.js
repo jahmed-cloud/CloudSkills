@@ -15,6 +15,8 @@ export function terraformAnalyze(document) {
   } else throw new Error('Expected Terraform .tf.json configuration or terraform show -json output; HCL text is not accepted');
   // Never return arbitrary Terraform values: plans and state can contain secrets.
   return { resourceCount: resources.length, resources: resources.map(r => ({ address: r.address, type: r.type })),
+    // Named so that an empty list of findings cannot be read as a clean result.
+    notChecked: resources.filter(r => !['azurerm_storage_account', 'azurerm_key_vault'].includes(r.type)).map(r => r.address),
     findings: resources.flatMap(r => {
       const checks = {
         azurerm_storage_account: [['https_traffic_only_enabled', true], ['min_tls_version', 'TLS1_2'], ['allow_nested_items_to_be_public', false], ['public_network_access_enabled', false], ['shared_access_key_enabled', false]],
@@ -24,7 +26,7 @@ export function terraformAnalyze(document) {
         const actual = r.values[field]; const known = actual !== undefined && actual !== null && !(typeof actual === 'string' && /\$\{|%\{/.test(actual));
         return { resource: r.address, field, expected, actual: known && ['boolean', 'string'].includes(typeof actual) ? actual : null, status: !known ? 'unknown' : actual === expected ? 'pass' : 'fail' };
       });
-    }), limitations: ['Static checks for Key Vault and Storage only. Provider defaults and unresolved expressions are unknown. HCL must be converted to .tf.json or terraform show -json locally; the server never runs Terraform.'] };
+    }), limitations: ['Static checks for Key Vault and Storage only; notChecked lists the other resources, which were not reviewed. Provider defaults and unresolved expressions are unknown. HCL must be converted to .tf.json or terraform show -json locally; the server never runs Terraform.'] };
 }
 export const terraformOptions = z.object({
   name: z.string().regex(/^[a-z][a-z0-9]{2,18}$/), location: z.string().regex(/^[a-z]+[a-z0-9]*$/).default('eastus'),
