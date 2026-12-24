@@ -55,7 +55,7 @@ test('installer run from node_modules skips the lockfile check and points the MC
   const application = join(root, 'app');
   const home = join(root, 'home');
   try {
-    for (const path of ['scripts/start-cloud-build.js', 'src/core/paths.js', 'examples/cloudskills-profile.json', '.agents/skills']) {
+    for (const path of ['scripts/start-cloud-build.js', 'src/core/paths.js', 'src/core/skill-versions.js', 'src/core/skill-versions.json', 'examples/cloudskills-profile.json', '.agents/skills']) {
       await cp(path, join(installed, path), { recursive: true });
     }
     await mkdir(application);

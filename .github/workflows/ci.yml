@@ -8,6 +8,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The installer test upgrades every earlier version.
       - uses: actions/setup-node@v4
         with:
           node-version: '24'

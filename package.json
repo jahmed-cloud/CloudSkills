@@ -44,7 +44,8 @@
     "test": "node --test",
     "check": "node scripts/check.js",
     "typecheck": "tsc --noEmit",
-    "docs:checks": "node scripts/write-checks-doc.js"
+    "docs:checks": "node scripts/write-checks-doc.js",
+    "skills:record": "node scripts/record-skill-versions.js"
   },
   "dependencies": {
     "@azure/identity": "^4.14.1",

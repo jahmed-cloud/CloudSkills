@@ -22,6 +22,8 @@ MCP integration tests launch a real STDIO server with the official SDK client, d
 
 `tests/estate.js` holds a hand-written Azure estate with every checked service set up badly and set up well. The audit tests mark the rules against it: the bad estate must fail every check, the good one must raise no false alarm, and every setting that differs between the two must be reported or named as not reviewed. When you add a check, add its bad and good values there, typed from the Microsoft reference rather than copied from the rule, and run `npm run docs:checks`.
 
+The installer replaces a skill in an application folder only when it is an unchanged earlier release, and keeps the old files under `.cloudskills/previous-skills-*`. It recognizes releases by the list in `src/core/skill-versions.json`. After changing `cloudskills`, `cloud-build` or `architecture-board`, run `npm run skills:record`; a test fails when it was forgotten. With the full Git history, another test upgrades every version that was ever released.
+
 System tests use the MCP server, the HTTP process and the command line the way a client does. They cover paging, refused subscriptions, secrets that must never be repeated, raw Azure exports, clear error messages and whether the Terraform examples pass the audit.
 
 The supplied synthetic subscription has six resources. Example/demo reports are synthetic evidence and do not represent a tenant assessment. Repeat a demo into a fresh directory because prior artifact files are preserved.

@@ -1,16 +1,16 @@
 #!/usr/bin/env node
 import { execFileSync } from 'node:child_process';
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { defaultPolicyDatabase, installedAsPackage } from '../src/core/paths.js';
+import { fingerprint, recordedVersions, skillNames } from '../src/core/skill-versions.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const prompt = 'Use the cloudskills skill to design Azure infrastructure for this application. Read the project profile, repository and relevant Azure Policy evidence first. Ask me one unresolved decision at a time. Record decisions under services and use cloud-build to generate reviewable Terraform or Azure PowerShell after the design is ready.';
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const skillNames = ['cloud-build', 'cloudskills', 'architecture-board'];
 // Where each client discovers project skills and its project MCP configuration.
 const clients = {
   copilot: { name: 'VS Code with GitHub Copilot', command: 'code', skills: ['.github', 'skills'], config: ['.mcp.json'] },
@@ -105,56 +105,19 @@ function subscriptionList(value) {
   return [...new Set(ids)].join(',');
 }
 
-async function sameTree(left, right) {
-  const a = await readdir(left, { withFileTypes: true });
-  const b = new Map((await readdir(right, { withFileTypes: true })).map(entry => [entry.name, entry]));
-  if (a.length !== b.size) return false;
-  for (const entry of a) {
-    const other = b.get(entry.name);
-    if (!other) return false;
-    const from = join(left, entry.name);
-    const to = join(right, entry.name);
-    if (entry.isDirectory() && other.isDirectory()) {
-      if (!(await sameTree(from, to))) return false;
-    } else if (entry.isFile() && other.isFile()) {
-      if (!(await readFile(from)).equals(await readFile(to))) return false;
-    } else {
-      return false;
-    }
-  }
-  return true;
-}
-
-import { createHash } from 'node:crypto';
-
-// Previous release fingerprints ignore platform line endings. Never replace custom files.
-const previousRelease = {
-  cloudskills: '8136366d4decca2a7f8ffb525537760cfca3f0a2a089bdb1478439e079dab891',
-  'cloud-build': '44da986bdae07ae124cab1bf208d185761ecbd22f0de160b4b8075ae3e06aeec',
-  'architecture-board': '4e5c58dc560d6e325e0b789e78af3d76a31effdb64215d6c876535e03985b4f0',
-};
-async function fingerprint(path) {
-  const hash = createHash('sha256');
-  for (const name of (await readdir(path)).sort()) {
-    const file = join(path, name);
-    const stat = await lstat(file);
-    if (!stat.isDirectory() && !stat.isFile()) throw new Error('Unexpected skill entry ' + file);
-    const data = stat.isDirectory() ? await fingerprint(file) : (await readFile(file, 'utf8')).replaceAll('\r\n', '\n');
-    hash.update(JSON.stringify([name, stat.isDirectory(), data]));
-  }
-  return hash.digest('hex');
-}
-
-async function existingInstallation(source, destination, name) {
+/** Whether this version is installed. For an earlier release, its fingerprint; a skill that someone changed is an error. */
+async function existingInstallation(source, destination, released = []) {
   try {
-    const entry = await lstat(destination);
-    if (entry.isDirectory() && await sameTree(source, destination)) return true;
-    if (name && entry.isDirectory() && await fingerprint(destination) === previousRelease[name]) return 'upgrade';
-    throw new Error(`The skill already exists and differs from this copy. Review ${destination} before replacing it.`);
+    if ((await lstat(destination)).isDirectory()) {
+      const installed = await fingerprint(destination);
+      if (installed === await fingerprint(source)) return true;
+      if (released.includes(installed)) return installed;
+    }
   } catch (error) {
     if (error.code === 'ENOENT') return false;
     throw error;
   }
+  throw new Error(`The skill already exists and differs from every CloudSkills release, so it may hold your own changes. Review ${destination}, move it to another folder and run the installer again.`);
 }
 
 async function workspaceDirectory(workspace, names) {
@@ -366,20 +329,21 @@ try {
     const profile = join(profileDirectory, 'profile.json');
     const profileExists = (await readWorkspaceFile(profile)) !== undefined;
     const skills = [];
+    const released = await recordedVersions();
     for (const name of skillNames) {
       const source = join(root, '.agents', 'skills', name);
       const destination = join(skillParent, name);
-      const status = await existingInstallation(source, destination, name);
-      if (status !== true) skills.push({ source, destination, upgrade: status === 'upgrade' && name });
+      const status = await existingInstallation(source, destination, released[name]);
+      if (status !== true) skills.push({ name, source, destination, earlier: status });
     }
     await ensureDependencies();
-    for (const { source, destination, upgrade } of skills) {
-      if (!upgrade) { await installSkill(source, destination); continue; }
+    for (const { name, source, destination, earlier } of skills) {
+      if (!earlier) { await installSkill(source, destination); continue; }
       const backup = await mkdtemp(join(profileDirectory, 'previous-skills-'));
-      const previous = join(backup, upgrade);
+      const previous = join(backup, name);
       await rename(destination, previous);
       try {
-        if (await fingerprint(previous) !== previousRelease[upgrade]) throw new Error('Skill changed during update');
+        if (await fingerprint(previous) !== earlier) throw new Error('Skill changed during update');
         await installSkill(source, destination);
       } catch (error) {
         await rename(previous, destination);
