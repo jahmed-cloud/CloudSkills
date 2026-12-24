@@ -84,7 +84,9 @@ const names = {
   'microsoft.web/connections': 'API connection',
   'microsoft.web/serverfarms': 'App Service plan',
   'microsoft.web/sites': 'App Service or Functions app',
+  'microsoft.web/sites/basicpublishingcredentialspolicies': 'App Service deployment password setting',
   'microsoft.web/sites/slots': 'Deployment slot',
+  'microsoft.web/sites/slots/basicpublishingcredentialspolicies': 'Deployment slot password setting',
   'microsoft.web/staticsites': 'Static Web App',
 };
 

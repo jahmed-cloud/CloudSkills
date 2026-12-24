@@ -19,7 +19,7 @@ export function terraformAnalyze(document) {
     notChecked: resources.filter(r => !['azurerm_storage_account', 'azurerm_key_vault'].includes(r.type)).map(r => r.address),
     findings: resources.flatMap(r => {
       const checks = {
-        azurerm_storage_account: [['https_traffic_only_enabled', true], ['min_tls_version', 'TLS1_2'], ['allow_nested_items_to_be_public', false], ['public_network_access_enabled', false], ['shared_access_key_enabled', false]],
+        azurerm_storage_account: [['https_traffic_only_enabled', true], ['min_tls_version', 'TLS1_2'], ['allow_nested_items_to_be_public', false], ['public_network_access_enabled', false], ['shared_access_key_enabled', false], ['cross_tenant_replication_enabled', false]],
         azurerm_key_vault: [['purge_protection_enabled', true], ['public_network_access_enabled', false], ['rbac_authorization_enabled', true]],
       };
       return (checks[r.type] || []).map(([field, expected]) => {
@@ -60,7 +60,7 @@ export function terraformGenerate(input) {
   };
   const common = { name, resource_group_name: '${azurerm_resource_group.main.name}', location: '${azurerm_resource_group.main.location}', tags: { environment: 'example', owner: 'replace-me', costCenter: 'replace-me' } };
   let details = { deploymentChecklist: [], sources: [] };
-  if (kind === 'storage') configuration.resource.azurerm_storage_account = { main: { ...common, account_tier: 'Standard', account_replication_type: 'LRS', https_traffic_only_enabled: true, min_tls_version: 'TLS1_2', allow_nested_items_to_be_public: false, public_network_access_enabled: false, shared_access_key_enabled: false } };
+  if (kind === 'storage') configuration.resource.azurerm_storage_account = { main: { ...common, account_tier: 'Standard', account_replication_type: 'LRS', https_traffic_only_enabled: true, min_tls_version: 'TLS1_2', allow_nested_items_to_be_public: false, public_network_access_enabled: false, shared_access_key_enabled: false, cross_tenant_replication_enabled: false } };
   else if (kind === 'keyvault') {
     configuration.data = { azurerm_client_config: { current: {} } };
     configuration.resource.azurerm_key_vault = { main: { ...common, tenant_id: '${data.azurerm_client_config.current.tenant_id}', sku_name: 'standard', purge_protection_enabled: true, soft_delete_retention_days: 90, public_network_access_enabled: false, rbac_authorization_enabled: true } };

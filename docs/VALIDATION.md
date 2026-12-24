@@ -4,7 +4,7 @@ CloudSkills uses deterministic fixtures and mocked Azure HTTP responses for loca
 
 On November 29, 2026, all 15 bundled skills passed the skill validator. A clean Windows installation installed the locked dependencies, configured a synthetic application for Copilot and Claude Code, and started the generated MCP connection. The server advertised 23 tools and generated a storage template offline.
 
-All nine generated service configurations passed `terraform validate` using Terraform 1.15.8 and AzureRM 4.81.0. Both Compose configurations passed syntax validation. The synthetic CLI assessment produced 22 passing checks, four failures and one unknown from its fixture, and its HTML report rendered in Chrome.
+All nine generated service configurations passed `terraform validate` using Terraform 1.15.8 and AzureRM 4.81.0. After the examples gained settings for encryption at host, Cilium network policies, cross-tenant replication and remote debugging, all nine passed again on December 24, 2026 with Terraform 1.17.2 and AzureRM 4.81.0. Both Compose configurations passed syntax validation. The synthetic CLI assessment produced 22 passing checks, four failures and one unknown from its fixture, and its HTML report rendered in Chrome.
 
 ```sh
 npm ci

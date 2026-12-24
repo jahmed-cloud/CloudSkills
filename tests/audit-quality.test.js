@@ -10,6 +10,8 @@ import { assessmentBundle, assessmentMarkdown } from '../src/providers/azure/ass
 import { exported, strongEstate, weakEstate } from './estate.js';
 
 const listControls = ['AZ-NSG-001', 'AZ-NSG-002', 'AZ-VNET-001'];
+// A public cluster has no such name, so the weak estate cannot fail this one. It has a test of its own.
+const privateClusterOnly = 'AZ-AKS-007';
 const tagControls = ['AZ-TAG-owner', 'AZ-TAG-environment', 'AZ-TAG-costCenter'];
 const everyControl = [...rules.map(rule => rule.id), ...listControls].sort();
 const withStatus = (report, status) => report.findings.filter(f => f.status === status && !tagControls.includes(f.control)).map(f => f.control);
@@ -25,7 +27,7 @@ const same = value => value;
 test('a badly configured estate fails every check', () => {
   const report = audit({ resources: weakEstate() });
   // A new rule must be added to the estate too, so every rule is proven to catch the real Azure value.
-  assert.deepEqual([...new Set(withStatus(report, 'fail'))].sort(), everyControl);
+  assert.deepEqual([...new Set(withStatus(report, 'fail'))].sort(), everyControl.filter(id => id !== privateClusterOnly));
   assert.deepEqual(withStatus(report, 'pass'), []);
   assert.deepEqual(withStatus(report, 'unknown'), []);
 });
@@ -35,7 +37,7 @@ test('every weak setting in the estate is reported, whatever rules exist', () =>
   const leaves = (value, path) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.entries(value).flatMap(([key, inner]) => leaves(inner, `${path}.${key}`)) : [[path, JSON.stringify(value)]]);
   const strong = new Map(strongEstate().map(r => [r.name, new Map(leaves(r.properties, 'properties'))]));
   const report = audit({ resources: weakEstate() });
-  const reported = new Set(report.findings.filter(f => f.status === 'fail').map(f => `${f.resourceName} ${f.evidence.path}`.toLowerCase()));
+  const reported = new Set(report.findings.filter(f => f.status === 'fail').map(f => `${f.resourceName} ${f.evidence.path.split('[]')[0]}`.toLowerCase()));
   const named = new Set(report.unreviewedSettings.map(s => `${s.type} ${s.path}`.toLowerCase()));
   const notReported = []; const silent = [];
   for (const { name, type, properties } of weakEstate()) {
@@ -49,8 +51,6 @@ test('every weak setting in the estate is reported, whatever rules exist', () =>
   assert.deepEqual(notReported.sort(), [
     'agw-shop properties.sku.name', // The check reads the tier beside it.
     'kv-shop properties.networkAcls.bypass',
-    'log-shop properties.publicNetworkAccessForIngestion',
-    'log-shop properties.publicNetworkAccessForQuery',
     'log-shop properties.retentionInDays',
     'stshop properties.networkAcls.bypass',
   ]);
@@ -72,6 +72,37 @@ test('a public service passes the firewall check only when the firewall blocks u
     assert.equal(status(open('Deny'), control), 'pass', control);
     assert.equal(status(open('Allow'), control), 'fail', control);
   }
+});
+
+test('the public name of a private cluster is judged only when the cluster is private', () => {
+  const cluster = apiServerAccessProfile => exported('Microsoft.ContainerService/managedClusters', 'aks', { properties: { apiServerAccessProfile } });
+  assert.equal(status(cluster({ enablePrivateCluster: true, enablePrivateClusterPublicFQDN: true }), 'AZ-AKS-007'), 'fail');
+  assert.equal(status(cluster({ enablePrivateCluster: true, enablePrivateClusterPublicFQDN: false }), 'AZ-AKS-007'), 'pass');
+  assert.equal(status(cluster({ enablePrivateCluster: true }), 'AZ-AKS-007'), 'unknown');
+  assert.equal(status(cluster({ enablePrivateCluster: false }), 'AZ-AKS-007'), undefined);
+  for (const odd of ['', 'unexpected', 0, [], {}]) assert.equal(status(cluster({ enablePrivateCluster: true, enablePrivateClusterPublicFQDN: odd }), 'AZ-AKS-007'), 'fail', JSON.stringify(odd));
+  const unread = settingsWithoutChecks([cluster({ enablePrivateClusterPublicFQDN: true })], () => []);
+  assert.deepEqual(unread.map(s => s.path), ['properties.apiServerAccessProfile.enablePrivateClusterPublicFQDN']);
+});
+
+test('deployment passwords are judged on the app, however the export lists them', () => {
+  const app = (properties = {}) => exported('Microsoft.Web/sites', 'web1', { kind: 'app', properties: { siteConfig: { ftpsState: 'FtpsOnly' }, ...properties } });
+  const child = (name, allow, fields = {}) => ({ id: `${app().id}/basicPublishingCredentialsPolicies/${name}`, name, type: 'Microsoft.Web/sites/basicPublishingCredentialsPolicies', kind: null, tags: null, properties: { allow }, ...fields });
+  const results = resources => { const report = audit({ resources }); return ['AZ-WEB-006', 'AZ-WEB-007'].map(id => report.findings.filter(f => f.control === id).map(f => `${f.resourceName}: ${f.status}`).join()); };
+  assert.deepEqual(results([app(), child('ftp', true), child('scm', false)]), ['web1: fail', 'web1: pass']);
+  // An ARM template names the setting after its app and has no resource ID of its own.
+  assert.deepEqual(results([app(), child('web1/scm', true, { id: 'template-scm' })]), ['web1: unknown', 'web1: fail']);
+  // A normal export leaves the setting out. That is said, with the place to look it up.
+  const alone = audit({ resources: [app()] }).findings.find(f => f.control === 'AZ-WEB-007');
+  assert.equal(alone.status, 'unknown'); assert.match(alone.note, /SCM Basic Auth Publishing Credentials/);
+  // With FTP switched off, its password does not matter.
+  assert.deepEqual(results([app({ siteConfig: { ftpsState: 'Disabled' } }), child('ftp', true), child('scm', false)]), ['', 'web1: pass']);
+  // The settings count as resources that were received and checked, and Azure allows no tags on them.
+  const report = audit({ resources: [app(), child('ftp', true), child('scm', true)] });
+  assert.equal(report.resourceCount, 3); assert.ok(report.resourceTypes.every(t => t.checked));
+  assert.deepEqual([...new Set(report.findings.filter(f => tagControls.includes(f.control)).map(f => f.resourceName))], ['web1']);
+  // Without the app beside it, the setting is not dropped: it is listed as not checked.
+  assert.equal(audit({ resources: [child('scm', true)] }).resourceTypes[0].checked, false);
 });
 
 test('the way an export spells names and values does not change any result', () => {
@@ -104,9 +135,9 @@ test('auditing does not change the input', () => {
 test('a setting is named as not reviewed as soon as no check reads it', () => {
   // This is how four settings once went missing: there was no rule, and nothing said so.
   // Take away each rule in turn; the setting it read must then be reported as not reviewed.
-  const tooGeneric = ['mode', 'state', 'enabledstate', 'tier']; // Names that say nothing about security on their own.
+  const tooGeneric = ['mode', 'state', 'enabledstate', 'tier', 'allow']; // Names that say nothing about security on their own.
   const silent = [];
-  for (const rule of rules.filter(r => ['security', 'network', 'identity'].includes(r.category))) {
+  for (const rule of rules.filter(r => ['security', 'network', 'identity'].includes(r.category) && r.id !== privateClusterOnly)) {
     const resource = weakEstate().map(r => ({ ...r, type: r.type.toLowerCase() })).find(r => r.type === rule.type);
     const paths = settingsWithoutChecks([resource], () => []).map(s => s.path.toLowerCase());
     if (!paths.includes(rule.path.toLowerCase()) && !tooGeneric.includes(rule.path.split('.').at(-1).toLowerCase())) silent.push(`${rule.id} ${rule.path}`);
@@ -122,14 +153,14 @@ test('malformed settings never stop the audit, hide other problems or count as f
     target[keys.at(-1)] = value;
     return copy;
   };
-  for (const rule of rules.filter(r => r.operator !== 'notEquals')) {
+  for (const rule of rules.filter(r => r.operator !== 'notEquals' && !r.path.includes('[]') && r.id !== privateClusterOnly)) {
     const resource = weakEstate().find(r => r.type.toLowerCase() === rule.type);
     for (const value of odd) {
       const result = status(put(resource, rule.path, value), rule.id);
       assert.equal(result, value === null ? 'unknown' : 'fail', `${rule.id} with ${JSON.stringify(value)}`);
     }
   }
-  const lists = [['Microsoft.Network/networkSecurityGroups', 'securityRules', ['AZ-NSG-001', 'AZ-NSG-002']], ['Microsoft.Network/virtualNetworks', 'subnets', ['AZ-VNET-001']]];
+  const lists = [['Microsoft.Network/networkSecurityGroups', 'securityRules', ['AZ-NSG-001', 'AZ-NSG-002']], ['Microsoft.Network/virtualNetworks', 'subnets', ['AZ-VNET-001']], ['Microsoft.ContainerService/managedClusters', 'agentPoolProfiles', ['AZ-AKS-006']]];
   for (const [type, property, controls] of lists) {
     for (const value of [null, '', 'unexpected', 0, {}, [null], ['text'], [{}], [{ name: 'x', properties: null }]]) {
       for (const control of controls) assert.equal(status(exported(type, 'odd', { properties: { [property]: value } }), control), 'unknown', `${control} with ${JSON.stringify(value)}`);
@@ -224,6 +255,6 @@ test('a large estate stays quick and its checklist stays short', { timeout: 6000
   // Normally well under two seconds. The limit only catches work that grows with the square of the estate.
   assert.ok(performance.now() - started < 20000, `${Math.round(performance.now() - started)} ms`);
   assert.equal(report.resourceCount, resources.length);
-  assert.equal(problems.length, everyControl.length + tagControls.length);
+  assert.equal(problems.length, everyControl.length - 1 + tagControls.length); // All but privateClusterOnly.
   assert.ok(problems.every(p => p.count >= 200 && p.resources.length === 10));
 });

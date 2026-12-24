@@ -12,6 +12,7 @@ const basicPublicIp = 'https://learn.microsoft.com/azure/virtual-network/ip-serv
 const sharedKeyAccess = 'https://learn.microsoft.com/azure/storage/common/shared-key-authorization-prevent';
 const appServiceTls = 'https://learn.microsoft.com/azure/app-service/tls-minimum-version';
 const appServiceFtp = 'https://learn.microsoft.com/azure/app-service/deploy-ftp';
+const appServiceBasicAuth = 'https://learn.microsoft.com/azure/app-service/configure-basic-auth-disable';
 // Azure manages these subnets and does not support a network security group on them.
 const subnetsWithoutNsgSupport = ['gatewaysubnet', 'azurefirewallsubnet', 'azurefirewallmanagementsubnet', 'routeserversubnet'];
 const privateOnly = ['Disabled', 'SecuredByPerimeter'];
@@ -26,7 +27,8 @@ const sameChecksAs = { 'microsoft.web/sites/slots': 'microsoft.web/sites' };
  * Property checks per resource type, in the shape the Resource Graph inventory returns.
  * `expected` is the value to match; an array means any listed value passes. `operator: 'notEquals'`
  * fails on the listed value instead. `when` names a property that must be present for the check to apply, and
- * `unless` a [path, value] pair that makes it not apply.
+ * `unless` a [path, value] pair that makes it not apply. `list[].setting` reads the setting of every entry in a
+ * list, and `describe` then says in words what the list should look like.
  * String comparison ignores case. A missing property is unknown: service defaults are never assumed.
  */
 const catalog = {
@@ -52,11 +54,14 @@ const catalog = {
     ['AZ-WEB-003', 'security', 'properties.siteConfig.ftpsState', ['Disabled', 'FtpsOnly'], 'high', 'Web application blocks plain FTP', 'Turn FTP off, or allow FTPS only if a team still deploys that way.', { source: appServiceFtp }],
     ['AZ-WEB-004', 'security', 'properties.siteConfig.scmMinTlsVersion', tls12, 'medium', 'Web application deployment site minimum TLS version', 'Set the minimum TLS version of the deployment (SCM) site to 1.2 after confirming that build agents support it.', { source: appServiceTls }],
     ['AZ-WEB-005', 'security', 'properties.siteConfig.remoteDebuggingEnabled', false, 'low', 'Web application remote debugging is off', 'Turn off remote debugging when nobody is debugging the app.'],
+    ['AZ-WEB-006', 'identity', 'properties.basicPublishingCredentialsPolicies.ftp.allow', false, 'medium', 'Web application blocks FTP password sign-in', 'Move to a deployment method other than FTP, which works only with a password, then turn off FTP basic authentication.', { source: appServiceBasicAuth, unless: ['properties.siteConfig.ftpsState', 'Disabled'] }],
+    ['AZ-WEB-007', 'identity', 'properties.basicPublishingCredentialsPolicies.scm.allow', false, 'medium', 'Web application blocks deployment password sign-in', 'Move deployments that use local Git or a publish profile to Microsoft Entra ID sign-in, because they stop working, then turn off SCM basic authentication.', { source: appServiceBasicAuth }],
   ],
   'microsoft.sql/servers': [
     ['AZ-SQL-001', 'network', 'properties.publicNetworkAccess', privateOnly, 'high', 'SQL server public network access', 'Connect through private endpoints, then disable public network access.'],
     ['AZ-SQL-002', 'security', 'properties.minimalTlsVersion', tls12, 'medium', 'SQL server minimum TLS version', 'Set the minimum TLS version to 1.2 after confirming client driver support.'],
     ['AZ-SQL-003', 'identity', 'properties.administrators.azureADOnlyAuthentication', true, 'high', 'SQL server uses Microsoft Entra authentication only', 'Move applications to managed identities, then enable Microsoft Entra-only authentication.'],
+    ['AZ-SQL-004', 'network', 'properties.restrictOutboundNetworkAccess', ['Enabled', 'SecuredByPerimeter'], 'low', 'SQL server restricts outbound connections', 'List the storage accounts and servers that the databases need, allow those, then restrict outbound access.'],
   ],
   'microsoft.sql/managedinstances': [
     ['AZ-SQLMI-001', 'network', 'properties.publicDataEndpointEnabled', false, 'high', 'SQL Managed Instance public endpoint is off', 'Connect through the private endpoint or the virtual network, then turn off the public data endpoint.'],
@@ -84,6 +89,9 @@ const catalog = {
     ['AZ-AKS-002', 'identity', 'properties.disableLocalAccounts', true, 'high', 'AKS disables local accounts', 'Use Microsoft Entra integration, then disable local accounts so access is audited.'],
     ['AZ-AKS-003', 'network', 'properties.apiServerAccessProfile.enablePrivateCluster', true, 'medium', 'AKS API server is private', 'Use a private cluster, or restrict the API server to authorized IP ranges.'],
     ['AZ-AKS-004', 'network', 'properties.networkProfile.networkPolicy', ['azure', 'calico', 'cilium'], 'medium', 'AKS enforces network policy', 'Enable a network policy engine and restrict pod-to-pod traffic.'],
+    ['AZ-AKS-005', 'identity', 'properties.aadProfile.enableAzureRBAC', true, 'medium', 'AKS uses Azure RBAC for cluster permissions', 'Assign the Azure Kubernetes Service RBAC roles first, then enable Azure RBAC for Kubernetes authorization.'],
+    ['AZ-AKS-006', 'network', 'properties.agentPoolProfiles[].enableNodePublicIP', false, 'medium', 'AKS nodes have no public IP addresses', 'Create a node pool without public IP addresses, move the workloads, then delete the old pool.', { describe: 'no node pool with public IP addresses' }],
+    ['AZ-AKS-007', 'network', 'properties.apiServerAccessProfile.enablePrivateClusterPublicFQDN', false, 'low', 'Private AKS cluster has no public DNS name', 'Check that every client resolves the private DNS zone, then disable the public FQDN.', { unless: ['properties.apiServerAccessProfile.enablePrivateCluster', false] }],
   ],
   'microsoft.containerregistry/registries': [
     ['AZ-ACR-001', 'identity', 'properties.adminUserEnabled', false, 'high', 'Container Registry admin user disabled', 'Pull with managed identities, then disable the shared admin account.'],
@@ -167,8 +175,12 @@ const catalog = {
   ],
   'microsoft.operationalinsights/workspaces': [
     ['AZ-LAW-001', 'identity', 'properties.features.disableLocalAuth', true, 'medium', 'Log Analytics workspace requires Microsoft Entra authentication', 'Move agents and API clients to Microsoft Entra authentication, then disable local authentication.'],
+    ['AZ-LAW-002', 'network', 'properties.publicNetworkAccessForQuery', privateOnly, 'medium', 'Log Analytics workspace blocks queries from public networks', 'Connect through Azure Monitor Private Link, then turn off query access from public networks.'],
+    ['AZ-LAW-003', 'network', 'properties.publicNetworkAccessForIngestion', privateOnly, 'low', 'Log Analytics workspace blocks log data from public networks', 'Connect the agents through Azure Monitor Private Link, then turn off ingestion from public networks.'],
   ],
   'microsoft.insights/components': [
+    ['AZ-APPI-002', 'network', 'properties.publicNetworkAccessForQuery', privateOnly, 'medium', 'Application Insights blocks queries from public networks', 'Connect through Azure Monitor Private Link, then turn off query access from public networks.'],
+    ['AZ-APPI-003', 'network', 'properties.publicNetworkAccessForIngestion', privateOnly, 'low', 'Application Insights blocks telemetry from public networks', 'Connect the applications through Azure Monitor Private Link, then turn off ingestion from public networks, unless browsers send telemetry.'],
     ['AZ-APPI-001', 'identity', 'properties.DisableLocalAuth', true, 'medium', 'Application Insights requires Microsoft Entra authentication', 'Send server telemetry with Microsoft Entra authentication, then disable local authentication; browser telemetry needs its own resource.'],
   ],
   'microsoft.automation/automationaccounts': [
@@ -243,27 +255,57 @@ function unprotected(subnet) {
 }
 /** Finds the entries of a list that break a rule. An entry that cannot be read leaves the answer open instead of fine. */
 function listFinding(rule, resource, breaksRule) {
-  const entries = read(resource, rule.path);
+  const entries = read(resource, rule.path.split('[]')[0]);
   if (!Array.isArray(entries)) return finding(rule, resource, null, 'unknown');
   const results = entries.map(breaksRule);
   const names = entries.filter((_, i) => results[i]).map(entry => read(entry, 'name'));
   if (names.length) return finding(rule, resource, names, 'fail');
   return results.includes(undefined) ? finding(rule, resource, null, 'unknown') : finding(rule, resource, [], 'pass');
 }
+/** A catalog rule on `list[].setting`: every entry must have the expected value. */
+function entriesFinding(rule, resource) {
+  const setting = rule.path.split('[].')[1];
+  return listFinding({ ...rule, expected: rule.describe }, resource, entry => {
+    const status = entry && typeof entry === 'object' ? evaluate(rule, read(settings(entry), setting)) : 'unknown';
+    return status === 'unknown' ? undefined : status === 'fail';
+  });
+}
+const publishingPolicy = /\/basicpublishingcredentialspolicies$/;
+/**
+ * Azure keeps the deployment password settings of an app in two small resources beside it, and exports list them
+ * that way. Moves them onto the app they belong to. `moved` holds the IDs of the resources that were used.
+ */
+function withPublishingPolicies(resources) {
+  const isApp = r => ['microsoft.web/sites', 'microsoft.web/sites/slots'].includes(r.type); const moved = new Set();
+  const policies = resources.filter(r => publishingPolicy.test(r.type)).map(r => {
+    const names = r.name.toLowerCase().split('/');
+    // The ID names the app. A template has none and calls the setting "app/ftp" instead.
+    return { r, kind: names.at(-1), app: /^(.+)\/basicpublishingcredentialspolicies\/[^/]+$/.exec(r.id)?.[1], name: names.slice(0, -1).join('/') };
+  });
+  if (!policies.length) return { resources, moved };
+  return { moved, resources: resources.map(r => {
+    const own = isApp(r) ? policies.filter(p => (p.app ? p.app === r.id : p.name === r.name.toLowerCase())) : [];
+    if (!own.length) return r;
+    for (const p of own) moved.add(p.r.id);
+    return { ...r, properties: { ...r.properties, basicPublishingCredentialsPolicies: { ...r.properties.basicPublishingCredentialsPolicies, ...Object.fromEntries(own.map(p => [p.kind, p.r.properties])) } } };
+  }) };
+}
 // A security audit without exposure or sign-in would call an open database or RDP port secure by omission.
 const areas = { security: ['security', 'network', 'identity'] };
 /** @returns {import('../../core/interfaces/index.ts').ICloudReport} */
 export function audit(input, category = 'architecture') {
   const snapshot = normalize(input); const findings = [];
+  const { resources, moved } = withPublishingPolicies(snapshot.resources);
   const include = cat => ['architecture', 'waf'].includes(category) || (areas[category] ?? [category]).includes(cat);
-  for (const r of snapshot.resources) {
+  for (const r of resources) {
     for (const rule of rulesFor(r.type).filter(rule => include(rule.category))) {
       if (rule.when && (read(r, rule.when) ?? null) === null) continue;
       if (rule.unless && same(read(r, rule.unless[0]), rule.unless[1])) continue;
+      if (rule.path.includes('[]')) { findings.push(entriesFinding(rule, r)); continue; }
       const actual = read(r, rule.path);
       findings.push(finding(rule, r, actual, evaluate(rule, actual)));
     }
-    if (include('governance')) {
+    if (include('governance') && !publishingPolicy.test(r.type)) { // Azure allows no tags on those settings.
       for (const tag of ['owner', 'environment', 'costCenter']) {
         const rule = { id: `AZ-TAG-${tag}`, category: 'governance', path: `tags.${tag}`, expected: 'a value', severity: 'low', title: `Resource has ${tag} tag`, recommendation: 'Apply the organization’s agreed ownership and cost allocation tags; validate exemptions.', source: tagging };
         const value = read(r, rule.path); // Azure ignores the case of tag names.
@@ -286,9 +328,9 @@ export function audit(input, category = 'architecture') {
   const bare = snapshot.resources.filter(r => rulesFor(r.type).length && !Object.keys(r.properties).length).length;
   if (bare) limitations.push(`Resources that came without any settings: ${bare}. Nothing about them could be confirmed. Export them again with their properties, for example with az resource show.`);
   if (category === 'identity') limitations.push('Identity review covers resource configuration only; Entra users, MFA, Conditional Access and directory roles require separate evidence.');
-  const resourceTypes = resourceCoverage(snapshot.resources, findings);
+  const resourceTypes = resourceCoverage(resources, findings, moved);
   if (resourceTypes.some(t => !t.checked)) limitations.push('Resource types without service checks are listed as not checked. Review them with Azure Policy, Defender for Cloud or Advisor.');
-  const unreviewedSettings = settingsWithoutChecks(snapshot.resources, pathsRead);
+  const unreviewedSettings = settingsWithoutChecks(resources, pathsRead);
   if (unreviewedSettings.length) limitations.push('Some settings that affect security were found but no check reads them. They are listed as not reviewed.');
   return { schemaVersion: '1.0', provider: 'azure', category, source: snapshot.source, collectedAt: snapshot.collectedAt ?? null, snapshotHash: snapshot.contentHash, resourceCount: snapshot.resources.length, summary: summarize(findings), findings, limitations, resourceTypes, unreviewedSettings };
 }
@@ -296,8 +338,8 @@ export function audit(input, category = 'architecture') {
  * Every resource type in the snapshot, with its resource count and whether a service check ran on it.
  * Tag checks apply to every type, so they do not count as service coverage.
  */
-function resourceCoverage(resources, findings) {
-  const serviceChecked = new Set(findings.filter(f => !f.control.startsWith('AZ-TAG-')).map(f => f.resourceId));
+function resourceCoverage(resources, findings, checkedElsewhere) {
+  const serviceChecked = new Set([...checkedElsewhere, ...findings.filter(f => !f.control.startsWith('AZ-TAG-')).map(f => f.resourceId)]);
   const types = new Map();
   for (const r of resources) {
     const service = serviceName(r.type);

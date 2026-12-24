@@ -142,19 +142,16 @@ test('the Terraform examples pass the audit, and every safe setting they make is
   const onOff = value => (value === undefined ? undefined : value ? 'Enabled' : 'Disabled');
   // How Azure shows each Terraform argument afterwards. Written by hand from the AzureRM and ARM references.
   const inAzure = {
-    azurerm_storage_account: v => ['Microsoft.Storage/storageAccounts', { supportsHttpsTrafficOnly: v.https_traffic_only_enabled, minimumTlsVersion: v.min_tls_version, allowBlobPublicAccess: v.allow_nested_items_to_be_public, publicNetworkAccess: onOff(v.public_network_access_enabled), allowSharedKeyAccess: v.shared_access_key_enabled }],
+    azurerm_storage_account: v => ['Microsoft.Storage/storageAccounts', { supportsHttpsTrafficOnly: v.https_traffic_only_enabled, minimumTlsVersion: v.min_tls_version, allowBlobPublicAccess: v.allow_nested_items_to_be_public, publicNetworkAccess: onOff(v.public_network_access_enabled), allowSharedKeyAccess: v.shared_access_key_enabled, allowCrossTenantReplication: v.cross_tenant_replication_enabled }],
     azurerm_key_vault: v => ['Microsoft.KeyVault/vaults', { enablePurgeProtection: v.purge_protection_enabled, enableSoftDelete: v.soft_delete_retention_days > 0, publicNetworkAccess: onOff(v.public_network_access_enabled), enableRbacAuthorization: v.rbac_authorization_enabled }],
-    azurerm_linux_web_app: v => ['Microsoft.Web/sites', { httpsOnly: v.https_only, publicNetworkAccess: onOff(v.public_network_access_enabled), siteConfig: { minTlsVersion: v.site_config.minimum_tls_version, scmMinTlsVersion: v.site_config.scm_minimum_tls_version, ftpsState: v.site_config.ftps_state } }],
-    azurerm_linux_virtual_machine: v => ['Microsoft.Compute/virtualMachines', { osProfile: { linuxConfiguration: { disablePasswordAuthentication: v.disable_password_authentication } } }],
-    azurerm_mssql_server: v => ['Microsoft.Sql/servers', { minimalTlsVersion: v.minimum_tls_version, publicNetworkAccess: onOff(v.public_network_access_enabled), administrators: { azureADOnlyAuthentication: v.azuread_administrator.azuread_authentication_only } }],
+    azurerm_linux_web_app: v => ['Microsoft.Web/sites', { httpsOnly: v.https_only, publicNetworkAccess: onOff(v.public_network_access_enabled), siteConfig: { minTlsVersion: v.site_config.minimum_tls_version, scmMinTlsVersion: v.site_config.scm_minimum_tls_version, ftpsState: v.site_config.ftps_state, remoteDebuggingEnabled: v.site_config.remote_debugging_enabled }, basicPublishingCredentialsPolicies: { ftp: { allow: v.ftp_publish_basic_authentication_enabled }, scm: { allow: v.webdeploy_publish_basic_authentication_enabled } } }],
+    azurerm_linux_virtual_machine: v => ['Microsoft.Compute/virtualMachines', { securityProfile: { encryptionAtHost: v.encryption_at_host_enabled }, osProfile: { linuxConfiguration: { disablePasswordAuthentication: v.disable_password_authentication } } }],
+    azurerm_mssql_server: v => ['Microsoft.Sql/servers', { minimalTlsVersion: v.minimum_tls_version, publicNetworkAccess: onOff(v.public_network_access_enabled), restrictOutboundNetworkAccess: onOff(v.outbound_network_restriction_enabled), administrators: { azureADOnlyAuthentication: v.azuread_administrator.azuread_authentication_only } }],
     azurerm_postgresql_flexible_server: v => ['Microsoft.DBforPostgreSQL/flexibleServers', { network: { publicNetworkAccess: onOff(v.public_network_access_enabled) }, authConfig: { passwordAuth: onOff(v.authentication.password_auth_enabled) } }],
-    azurerm_kubernetes_cluster: v => ['Microsoft.ContainerService/managedClusters', { enableRBAC: v.role_based_access_control_enabled, disableLocalAccounts: v.local_account_disabled, apiServerAccessProfile: { enablePrivateCluster: v.private_cluster_enabled } }],
+    azurerm_kubernetes_cluster: v => ['Microsoft.ContainerService/managedClusters', { enableRBAC: v.role_based_access_control_enabled, disableLocalAccounts: v.local_account_disabled, aadProfile: { enableAzureRBAC: v.azure_active_directory_role_based_access_control.azure_rbac_enabled },
+      apiServerAccessProfile: { enablePrivateCluster: v.private_cluster_enabled, enablePrivateClusterPublicFQDN: v.private_cluster_public_fqdn_enabled }, networkProfile: { networkPolicy: v.network_profile.network_policy }, agentPoolProfiles: [{ name: v.default_node_pool.name, enableNodePublicIP: v.default_node_pool.node_public_ip_enabled }] }],
     azurerm_container_app: v => ['Microsoft.App/containerApps', { configuration: { ingress: { allowInsecure: v.ingress.allow_insecure_connections } } }],
   };
-  // Settings the examples leave to the team or to the provider. Shorten this list; never let it grow unnoticed.
-  const leftOpen = ['AZ-AKS-004', 'AZ-ST-006', 'AZ-VM-001', 'AZ-WEB-005'];
-  // Arguments the examples set to a safe value although no check reads the matching Azure setting.
-  const withoutCheck = ['azure_rbac_enabled', 'ftp_publish_basic_authentication_enabled', 'node_public_ip_enabled', 'outbound_network_restriction_enabled', 'private_cluster_public_fqdn_enabled', 'webdeploy_publish_basic_authentication_enabled'];
   const securityArgument = /tls|https|ftp|public_(?:network|ip|fqdn)|be_public|shared_access|local_account|password|purge|rbac|role_based|insecure|private_cluster|network_restriction|basic_auth|authentication_only/;
   const open = new Set(); const unread = new Set();
   for (const kind of ['storage', 'keyvault', 'app-service', 'virtual-machine', 'sql-database', 'postgresql', 'aks', 'container-app']) {
@@ -173,8 +170,9 @@ test('the Terraform examples pass the audit, and every safe setting they make is
       }
     }
   }
-  assert.deepEqual([...open].sort(), leftOpen);
-  assert.deepEqual([...unread].sort(), withoutCheck);
+  // Both lists stay empty: an example sets every setting that a check reads, and a check reads every safe setting it makes.
+  assert.deepEqual([...open].sort(), []);
+  assert.deepEqual([...unread].sort(), []);
 });
 
 test('skills describe results by the field names that the server returns', async () => {

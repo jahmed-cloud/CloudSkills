@@ -30,12 +30,44 @@ test('Resource Graph collects all pages and caches a normalized snapshot', async
 });
 test('App Service TLS and FTP settings are read from their own Resource Graph table', async () => {
   const site = `/subscriptions/${id}/resourceGroups/rg/providers/Microsoft.Web/sites/web1`;
-  const reader = configs => new AzureReader({ subscriptions: id, credential, fetcher: async (url, options) => (JSON.parse(options.body).query.startsWith('AppServiceResources') ? configs()
+  const reader = configs => new AzureReader({ subscriptions: id, credential, fetcher: async (url, options) => (!options.body ? json({ value: [] }) : JSON.parse(options.body).query.startsWith('AppServiceResources') ? configs()
     : json({ data: [{ id: site, name: 'web1', type: 'microsoft.web/sites', properties: { httpsOnly: true, siteConfig: { minTlsVersion: null } } }] })) });
   const found = await reader(() => json({ data: [{ id: `${site.toLowerCase()}/config/web`, properties: { MinTlsVersion: '1.0', FtpsState: 'AllAllowed', PublishingUsername: '$web1' } }] })).inventory([id]);
   assert.deepEqual(found.resources[0].properties, { httpsOnly: true, siteConfig: { minTlsVersion: '1.0', ftpsState: 'AllAllowed' } }, 'only the reviewed settings are kept');
   const denied = await reader(() => new Response('', { status: 403 })).inventory([id]);
   assert.equal(denied.resources.length, 1); assert.match(denied.limitations[0], /could not be read/);
+});
+test('deployment password settings are read per app, because Resource Graph does not have them', async () => {
+  const base = `/subscriptions/${id}/resourceGroups/rg (shop)/providers/Microsoft.Web/sites/`;
+  const apps = names => names.map(name => ({ id: `${base}${name}`, name, type: name.includes('/slots/') ? 'microsoft.web/sites/slots' : 'microsoft.web/sites', properties: {} }));
+  const answer = (ftp, scm) => json({ value: [{ name: 'ftp', properties: { allow: ftp } }, { name: 'scm', properties: { allow: scm, note: 'not kept' } }] });
+  const read = async (names, policies) => {
+    const asked = [];
+    const reader = new AzureReader({ subscriptions: id, credential, delay: async () => {}, fetcher: async (url, options) => {
+      if (options.body) return json({ data: JSON.parse(options.body).query.startsWith('AppServiceResources') ? [] : apps(names) });
+      assert.equal(options.method, 'GET'); asked.push(decodeURIComponent(new URL(url).pathname)); return policies(url);
+    } });
+    return { asked, ...await reader.inventory([id]) };
+  };
+  const found = await read(['web1', 'web1/slots/staging'], url => answer(url.includes('/slots/'), true));
+  assert.deepEqual(found.asked.sort(), [`${base}web1/basicPublishingCredentialsPolicies`, `${base}web1/slots/staging/basicPublishingCredentialsPolicies`]);
+  assert.deepEqual(found.resources.map(r => r.properties.basicPublishingCredentialsPolicies), [{ ftp: { allow: false }, scm: { allow: true } }, { ftp: { allow: true }, scm: { allow: true } }]);
+  // One app that cannot be read does not hide the others, and the report says how many are missing.
+  const partly = await read(['web1', 'web2'], url => (url.includes('web2') ? new Response('', { status: 403 }) : answer(false, false)));
+  assert.equal(partly.resources.length, 2); assert.match(partly.limitations[0], /could not be read for 1 of 2 apps/);
+  // Without permission it stops early instead of asking for hundreds of apps.
+  const denied = await read(Array.from({ length: 200 }, (_, i) => `web${i}`), () => new Response('', { status: 403 }));
+  assert.ok(denied.asked.length < 30, `${denied.asked.length} requests`); assert.match(denied.limitations[0], /200 of 200 apps/);
+});
+test('only the exact deployment password read is allowed, never the call that returns the passwords', async () => {
+  let called = 0;
+  const reader = new AzureReader({ subscriptions: id, credential, fetcher: async () => { called++; return json({}); } });
+  const site = `/subscriptions/${id}/resourceGroups/rg/providers/Microsoft.Web/sites/web1`;
+  for (const path of [`${site}/config/publishingcredentials/list?api-version=2025-03-01`, `${site}/config/appsettings/list?api-version=2025-03-01`, `${site}/basicPublishingCredentialsPolicies/../config/web?api-version=2025-03-01`, `${site}/../../x/basicPublishingCredentialsPolicies?api-version=2025-03-01`, `${site}?api-version=2025-03-01`]) {
+    await assert.rejects(reader.request(path), /supported read/, path);
+  }
+  await assert.rejects(reader.request(`${site}/basicPublishingCredentialsPolicies?api-version=2025-03-01`, {}), /supported read/, 'nothing can be written');
+  assert.equal(called, 0);
 });
 test('Resource Graph refuses silent truncation and repeated continuation', async () => {
   const reader = new AzureReader({ subscriptions: id, credential, fetcher: async () => json({ data: [], resultTruncated: true }) });

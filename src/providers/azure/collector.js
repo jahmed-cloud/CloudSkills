@@ -11,6 +11,11 @@ const ARM_QUERY_PATH = /^\/subscriptions\/[0-9a-f-]+\/providers\/Microsoft\.(Cos
 // The site record itself leaves them empty.
 const SITE_CONFIG_QUERY = "AppServiceResources | where type in~ ('microsoft.web/sites/config', 'microsoft.web/sites/slots/config') | project id, properties | order by id asc";
 const SITE_SETTINGS = ['minTlsVersion', 'scmMinTlsVersion', 'ftpsState', 'remoteDebuggingEnabled'];
+// Resource Graph does not have the deployment password settings of an app, so they take one read per app.
+// The path is matched in full: the neighbouring publishingcredentials call would return the password itself.
+const APP_ID = /^\/subscriptions\/([0-9a-f-]{36})\/resourceGroups\/([^/]+)\/providers\/Microsoft\.Web\/sites\/([^/]+)(?:\/slots\/([^/]+))?$/i;
+const PUBLISHING_PATH = /^\/subscriptions\/[0-9a-f-]{36}\/resourceGroups\/[^/?#]+\/providers\/Microsoft\.Web\/sites\/[^/?#]+(?:\/slots\/[^/?#]+)?\/basicPublishingCredentialsPolicies\?api-version=2025-03-01$/;
+const MAX_APPS = 300; const PARALLEL_APPS = 8;
 export class AzureReader {
   constructor({ credential, fetcher = fetch, subscriptions = process.env.AZURE_SUBSCRIPTIONS || '', delay = ms => new Promise(r => setTimeout(r, ms)), cache = new Cache(), maxPages = 100, maxResources = 50000 } = {}) {
     if (!Number.isSafeInteger(maxPages) || maxPages < 1 || !Number.isSafeInteger(maxResources) || maxResources < 1 || maxResources > 50000) throw new Error('Invalid Azure collection bounds');
@@ -20,7 +25,7 @@ export class AzureReader {
   async request(path, body) {
     // Only explicitly implemented read/query endpoints can reach ARM.
     const permitted = body === undefined
-      ? ARM_LIST_PATH.test(path) || isPolicyReadPath(path)
+      ? ARM_LIST_PATH.test(path) || isPolicyReadPath(path) || (PUBLISHING_PATH.test(path) && !/\/\.\.?\//.test(path))
       : path === GRAPH_PATH || ARM_QUERY_PATH.test(path);
     if (!permitted) throw new Error('Azure endpoint is not a supported read operation');
     this.credential ??= azureCredential();
@@ -88,6 +93,28 @@ export class AzureReader {
       return ['App Service TLS, FTP and remote debugging settings could not be read, so they are reported as not confirmed.'];
     }
   }
+  /** Adds whether FTP and deployment passwords are allowed to the App Service resources. Returns a limitation for apps that were not read. */
+  async addPublishingPolicies(ids, resources) {
+    const apps = resources.filter(r => ['microsoft.web/sites', 'microsoft.web/sites/slots'].includes(String(r.type).toLowerCase()));
+    const queue = apps.slice(0, MAX_APPS); let read = 0; let failed = 0;
+    const next = async () => {
+      // Several failures without one success mean missing permission or an outage. Asking on would only take time.
+      while (queue.length && !(failed >= PARALLEL_APPS && !read)) {
+        const app = queue.shift();
+        try {
+          const [, subscription, group, site, slot] = APP_ID.exec(app.id);
+          if (!ids.includes(subscription.toLowerCase())) throw new Error('Outside the requested scope');
+          const path = `/subscriptions/${subscription}/resourceGroups/${encodeURIComponent(group)}/providers/Microsoft.Web/sites/${encodeURIComponent(site)}${slot ? `/slots/${encodeURIComponent(slot)}` : ''}`;
+          const { value } = await this.request(`${path}/basicPublishingCredentialsPolicies?api-version=2025-03-01`);
+          const allowed = value.filter(policy => typeof policy.properties?.allow === 'boolean').map(policy => [String(policy.name).toLowerCase().split('/').at(-1), { allow: policy.properties.allow }]).filter(([name]) => ['ftp', 'scm'].includes(name));
+          if (allowed.length) app.properties = { ...app.properties, basicPublishingCredentialsPolicies: Object.fromEntries(allowed) };
+          read++;
+        } catch { failed++; }
+      }
+    };
+    await Promise.all(Array.from({ length: PARALLEL_APPS }, next));
+    return read === apps.length ? [] : [`Deployment password settings could not be read for ${apps.length - read} of ${apps.length} apps, so they are reported as not confirmed.${apps.length > MAX_APPS ? ` At most ${MAX_APPS} apps are read; narrow the scope to read the others.` : ''}`];
+  }
   /**
    * @param {string[]} subscriptions
    * @param {import('../../core/interfaces/index.ts').InventoryOptions} [options]
@@ -102,7 +129,7 @@ export class AzureReader {
       for await (const page of this.graphPages(ids, 'Resources | project id, name, type, location, subscriptionId, resourceGroup, tags, properties, identity, sku | order by id asc')) {
         for (const resource of page.data) resources.push(Object.fromEntries(Object.entries(resource).filter(([, v]) => v !== null)));
       }
-      const missing = await this.addSiteSettings(ids, resources);
+      const missing = [...await this.addSiteSettings(ids, resources), ...await this.addPublishingPolicies(ids, resources)];
       return normalize({ resources, source: 'azure', collectedAt: new Date().toISOString(), coverage: ['resources'], limitations: [...missing, 'Resource Graph is eventually consistent; Entra directory, guest OS, data-plane configuration and inherited management-group permissions are not collected.'] });
     }, { refresh });
     // A caller can stop waiting without cancelling a collection shared by other callers.

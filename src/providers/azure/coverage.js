@@ -1,7 +1,7 @@
 import { serviceName } from './names.js';
 
 // Setting names that usually decide who can connect, how data is protected or whether it can be recovered.
-const securityName = /tls|ssl|https|ftp|cors|allowedorigins|public(?:network|access|blob|data)|networkaccess|networkpolicy|privatecluster|anonymous|sharedkey|accesskey|apikey|localauth|localuser|localaccount|adminuser|password(?:auth|login)|basicauth|adonly|rbac|softdelete|purgeprotection|immutab|encrypt|defaultaction|bypass|iprules|firewall|debugging|crosstenant|insecure|clientcert|threat/i;
+const securityName = /tls|ssl|https|ftp|cors|allowedorigins|public(?:network|access|blob|data)|networkaccess|networkpolicy|privatecluster|nodepublicip|anonymous|sharedkey|accesskey|apikey|localauth|localuser|localaccount|adminuser|password(?:auth|login)|basicauth|adonly|rbac|softdelete|purgeprotection|immutab|encrypt|defaultaction|bypass|iprules|firewall|debugging|crosstenant|insecure|clientcert|threat/i;
 // Certificate inventories, not settings to judge.
 const notSettings = /^(?:hostnamesslstates|sslcertificates|trustedrootcertificates)$/i;
 // Only values from this list are repeated. A setting name can also belong to a password or key.

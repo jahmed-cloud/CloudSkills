@@ -61,7 +61,7 @@ test('service checks pass on any listed value, fail on a forbidden value and ski
     'AZ-PIP-001 pip-basic': 'fail',
     'AZ-DISK-001 disk-spare': 'pass', 'AZ-DISK-002 disk-spare': 'fail',
     'AZ-DISK-001 disk-os': 'fail', 'AZ-DISK-002 disk-os': 'pass',
-    'AZ-SQL-001 sql-main': 'pass', 'AZ-SQL-002 sql-main': 'pass', 'AZ-SQL-003 sql-main': 'unknown',
+    'AZ-SQL-001 sql-main': 'pass', 'AZ-SQL-002 sql-main': 'pass', 'AZ-SQL-003 sql-main': 'unknown', 'AZ-SQL-004 sql-main': 'unknown',
   });
   assert.equal(report.findings.find(f => f.control === 'AZ-DISK-002').source, 'https://learn.microsoft.com/azure/virtual-machines/disks-find-unattached-portal');
   assert.equal(report.findings.find(f => f.control === 'AZ-SQL-001').source, 'https://learn.microsoft.com/azure/templates/microsoft.sql/servers');
@@ -88,7 +88,7 @@ test('network checks skip subnets Azure manages, retired SKUs fail and Basic fir
     'AZ-VNET-001 hub': 'fail', 'AZ-VNET-001 spoke': 'pass',
     'AZ-LB-001 lb-basic': 'fail',
     'AZ-FWP-001 fw-standard': 'fail',
-    'AZ-APPI-001 appi': 'pass',
+    'AZ-APPI-001 appi': 'pass', 'AZ-APPI-002 appi': 'unknown', 'AZ-APPI-003 appi': 'unknown',
     'AZ-AA-001 runbooks': 'fail', 'AZ-AA-002 runbooks': 'fail',
   });
   assert.deepEqual(report.findings.find(f => f.control === 'AZ-VNET-001' && f.status === 'fail').evidence.actual, ['data', 'jobs'], 'only workload subnets without an NSG are listed');

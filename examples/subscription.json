@@ -38,7 +38,7 @@
       "name": "workload-app", "type": "Microsoft.Web/sites", "location": "eastus",
       "tags": {"environment": "prod", "owner": "app", "costCenter": "CC-01"},
       "identity": {"type": "UserAssigned", "userAssignedIdentities": {"/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.ManagedIdentity/userAssignedIdentities/workload-id": {}}},
-      "properties": {"siteConfig": {"minTlsVersion": "1.2", "scmMinTlsVersion": "1.2", "ftpsState": "FtpsOnly", "remoteDebuggingEnabled": false}, "virtualNetworkSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Network/virtualNetworks/workload-vnet/subnets/apps"}
+      "properties": {"siteConfig": {"minTlsVersion": "1.2", "scmMinTlsVersion": "1.2", "ftpsState": "FtpsOnly", "remoteDebuggingEnabled": false}, "basicPublishingCredentialsPolicies": {"ftp": {"allow": false}, "scm": {"allow": false}}, "virtualNetworkSubnetId": "/subscriptions/00000000-0000-0000-0000-000000000001/resourceGroups/demo/providers/Microsoft.Network/virtualNetworks/workload-vnet/subnets/apps"}
     }
   ]
 }

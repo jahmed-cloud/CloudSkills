@@ -4,7 +4,7 @@ import { wording } from '../src/providers/azure/wording.js';
 
 const series = (values, word) => (values.length < 2 ? values.join('') : `${values.slice(0, -1).join(', ')} ${word} ${values.at(-1)}`);
 const code = value => `\`${typeof value === 'string' ? value : JSON.stringify(value)}\``;
-const passes = rule => (rule.operator === 'notEquals' ? `Anything but ${code(rule.expected)}`
+const passes = rule => (rule.describe ? `There is ${rule.describe}` : rule.operator === 'notEquals' ? `Anything but ${code(rule.expected)}`
   : Array.isArray(rule.expected) ? series(rule.expected.map(code), 'or') : code(rule.expected));
 const capital = text => `${text[0].toUpperCase()}${text.slice(1)}`;
 const reference = type => `https://learn.microsoft.com/azure/templates/${type}`;
@@ -17,7 +17,7 @@ export function settingsReference() {
   const services = new Map();
   const add = (type, line) => services.set(type, [...(services.get(type) ?? []), line]);
   for (const rule of rules.filter(rule => ['security', 'network', 'identity'].includes(rule.category))) {
-    add(rule.type, `- \`${rule.path}\`: safe when ${rule.operator === 'notEquals' ? `anything but ${code(rule.expected)}` : passes(rule)}. Otherwise: ${wording[rule.id].problem}. ${capital(rule.severity)} severity, ${rule.id}.`);
+    add(rule.type, `- \`${rule.path}\`: safe when ${rule.describe ? `there is ${rule.describe}` : rule.operator === 'notEquals' ? `anything but ${code(rule.expected)}` : passes(rule)}. Otherwise: ${wording[rule.id].problem}. ${capital(rule.severity)} severity, ${rule.id}.`);
   }
   add('microsoft.network/networksecuritygroups', '- `properties.securityRules`: safe when no inbound Allow rule from `*`, `Internet`, `0.0.0.0/0` or `::/0` reaches port 22 or 3389 (AZ-NSG-001), or a Telnet, RPC, SMB, WinRM, Docker or database port (AZ-NSG-002). Check port ranges, lists and `*` too. High severity.');
   add('microsoft.network/virtualnetworks', '- `properties.subnets`: safe when every workload subnet has a `networkSecurityGroup`. Medium severity, AZ-VNET-001.');
@@ -51,7 +51,7 @@ export function checksDocument() {
     row('Network security group', 'AZ-NSG-002', reference('microsoft.network/networksecuritygroups'), 'Database, file sharing or remote control port open in NSG rule', 'properties.securityRules', 'No inbound rule allows Telnet, RPC, SMB, WinRM, Docker or a common database port from any source', 'High'),
     row('Every resource', 'AZ-TAG-owner, AZ-TAG-environment, AZ-TAG-costCenter', 'https://learn.microsoft.com/azure/cloud-adoption-framework/ready/azure-best-practices/resource-tagging', 'Resource has the tag', 'tags.<name>', 'The tag has a value', 'Low'),
     '',
-    'Some checks apply only in part. AZ-KV-005, AZ-ST-007 and AZ-AI-003 apply where a firewall is configured and public access is on. AZ-CA-001 covers Container Apps with ingress. AZ-FWP-001 skips Basic firewall policies, which support alert mode only. AZ-DISK-002 fails on an unattached disk because it is still billed. Azure does not support a network security group on the subnets that AZ-VNET-001 skips. For a live subscription, the `siteConfig` settings come from the `AppServiceResources` table in Resource Graph. AZ-ST-005 needs evidence until someone sets the value: Azure returns nothing before that, and shared key access is allowed.', '',
+    'Some checks apply only in part. AZ-KV-005, AZ-ST-007 and AZ-AI-003 apply where a firewall is configured and public access is on. AZ-WEB-006 skips apps with FTP switched off, and AZ-AKS-007 clusters that are not private. AZ-CA-001 covers Container Apps with ingress. AZ-FWP-001 skips Basic firewall policies, which support alert mode only. AZ-DISK-002 fails on an unattached disk because it is still billed. Azure does not support a network security group on the subnets that AZ-VNET-001 skips. For a live subscription, the `siteConfig` settings come from the `AppServiceResources` table in Resource Graph, and the `basicPublishingCredentialsPolicies` settings from one read per app, for up to 300 apps. In an export, those settings are separate resources beside the app. AZ-ST-005 needs evidence until someone sets the value: Azure returns nothing before that, and shared key access is allowed.', '',
     'These checks are not certification or a complete Cloud Adoption Framework or Well-Architected assessment.', '',
   );
   return lines.join('\n');

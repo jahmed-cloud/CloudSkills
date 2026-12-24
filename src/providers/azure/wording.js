@@ -31,6 +31,12 @@ const openFirewall = what => ({
 });
 const wafMode = { problem: 'The web application firewall only watches', impact: 'Attacks are logged but still reach the application.' };
 const wafOff = { problem: 'The web application firewall policy is turned off', impact: 'Attacks such as SQL injection are neither blocked nor logged by this policy.' };
+const publishingPassword = (name, impact) => ({
+  problem: `${name} with a password is allowed`, impact,
+  unset: `A normal export leaves this out. In the portal, look under Configuration, General settings, for ${name === 'FTP sign-in' ? 'FTP' : 'SCM'} Basic Auth Publishing Credentials.`,
+});
+const publicQueries = what => ({ problem: 'Logs can be queried from any network', impact: `Someone with a stolen sign-in can read the data in the ${what} from anywhere, not only from your network.` });
+const publicIngestion = (what, sender) => ({ problem: `${what} is accepted from any network`, impact: `${sender} outside your network can send data, which can hide real events or raise the cost.` });
 const plainHttp = {
   problem: 'Plain HTTP is allowed',
   impact: 'Sign-ins, cookies and content can be read or changed on their way over the network.',
@@ -59,9 +65,12 @@ export const wording = {
   'AZ-WEB-003': { problem: 'Plain FTP is allowed', impact: 'Deployment passwords and code can travel over the network unencrypted.' },
   'AZ-WEB-004': oldTls('deployment site of the app'),
   'AZ-WEB-005': { problem: 'Remote debugging is left on', impact: 'It opens extra inbound ports on the app and is only needed while someone is debugging.' },
+  'AZ-WEB-006': publishingPassword('FTP sign-in', 'Anyone who gets the publishing password can replace the files of the app. It skips multifactor sign-in, and the logs cannot show which person it was.'),
+  'AZ-WEB-007': publishingPassword('Deployment', 'Anyone who gets the publishing password can deploy code to the app. It skips multifactor sign-in, and the logs cannot show which person it was.'),
   'AZ-SQL-001': publicAccess('SQL server'),
   'AZ-SQL-002': oldTls('SQL server'),
   'AZ-SQL-003': passwords('SQL password sign-in is allowed'),
+  'AZ-SQL-004': { problem: 'The server can connect to any outside address', impact: 'Someone who gets into the database could copy its data to storage outside your control.' },
   'AZ-SQLMI-001': { problem: 'The public endpoint is on', impact: 'The database can be reached from the internet, unless a network security group blocks the caller.' },
   'AZ-SQLMI-002': oldTls('managed instance'),
   'AZ-SQLMI-003': passwords('SQL password sign-in is allowed'),
@@ -79,6 +88,9 @@ export const wording = {
   'AZ-AKS-002': { problem: 'Local cluster accounts are on', impact: 'A shared admin certificate works outside Microsoft Entra ID, so its use cannot be tied to a person.' },
   'AZ-AKS-003': { problem: 'The cluster API is not private', impact: 'The control point of the whole cluster can be reached from outside your network, unless authorized IP ranges block the caller.' },
   'AZ-AKS-004': { problem: 'Traffic between pods is not restricted', impact: 'One compromised container can reach every other workload in the cluster.' },
+  'AZ-AKS-005': { problem: 'Cluster permissions are not managed in Azure', impact: 'Access to the cluster has to be granted and reviewed apart from your other Azure permissions, so old access is easily missed.' },
+  'AZ-AKS-006': { problem: 'Cluster nodes have public IP addresses', impact: 'The machines that run your workloads can be addressed directly from the internet, unless a network security group blocks the caller.' },
+  'AZ-AKS-007': { problem: 'The private cluster has a public DNS name', impact: 'Anyone who knows the name can look up the internal address of the cluster API. They cannot connect to it from outside.' },
   'AZ-ACR-001': { problem: 'The shared admin account is on', impact: 'One shared password can pull and push images, and its use cannot be tied to a person.' },
   'AZ-ACR-002': { problem: 'Images can be pulled without signing in', impact: 'Anyone who can reach the registry can download your images, with any code and settings inside them.' },
   'AZ-ACR-003': publicAccess('registry'),
@@ -119,6 +131,10 @@ export const wording = {
   'AZ-WAF-002': wafOff,
   'AZ-FDWAF-001': wafMode,
   'AZ-FDWAF-002': wafOff,
+  'AZ-LAW-002': publicQueries('workspace'),
+  'AZ-LAW-003': publicIngestion('Log data', 'Senders'),
+  'AZ-APPI-002': publicQueries('application telemetry'),
+  'AZ-APPI-003': publicIngestion('Telemetry', 'Anyone'),
   'AZ-LAW-001': { problem: 'The workspace key is accepted', impact: 'Anyone with the key can send log data, and the sender cannot be verified.' },
   'AZ-APPI-001': { problem: 'Telemetry is accepted without a Microsoft Entra sign-in', impact: 'Anyone with the connection string can send false telemetry.' },
   'AZ-AA-001': { problem: 'Local authentication is accepted', impact: 'Keys can be used in place of an identity that you can trace and revoke centrally.' },
